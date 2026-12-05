@@ -116,12 +116,12 @@ export function corsHeaders(env, request) {
     headers.set("access-control-allow-origin", origin);
   }
   headers.set("access-control-allow-methods", "GET, POST, DELETE, OPTIONS");
-  headers.set("access-control-allow-headers", "authorization, content-type");
+  headers.set("access-control-allow-headers", "authorization, content-type, idempotency-key");
   headers.set("access-control-max-age", "86400");
   return headers;
 }
 
-export function errorResponse(error, requestId) {
+export function errorResponse(error, requestId, openAI = false) {
   const isApiError = error instanceof ApiError;
   const status = isApiError ? error.status : 500;
   const body = {
@@ -131,6 +131,10 @@ export function errorResponse(error, requestId) {
       request_id: requestId,
     },
   };
+  if (openAI) {
+    body.error.type = status >= 500 ? "server_error" : status === 429 ? "rate_limit_error" : "invalid_request_error";
+    body.error.param = null;
+  }
   if (isApiError && error.extra !== undefined) body.error.detail = error.extra;
   return json(body, { status });
 }

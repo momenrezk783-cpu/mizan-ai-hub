@@ -6,7 +6,7 @@ const MAX_MESSAGES = 50;
 const MAX_MESSAGE_CHARS = 32_000;
 const ROLES = new Set(["system", "user", "assistant"]);
 
-function readMessages(body) {
+export function readMessages(body) {
   const messages = body.messages;
   if (!Array.isArray(messages) || messages.length === 0) {
     throw fail(400, "invalid_field", '"messages" must be a non-empty array of chat messages.');

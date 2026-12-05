@@ -7,7 +7,7 @@
 
 import { monthlyChargeCents } from "../lib/money.js";
 
-const esc = (value) =>
+export const esc = (value) =>
   String(value ?? "").replace(
     /[&<>"']/g,
     (character) =>
@@ -42,6 +42,7 @@ function styles() {
   --accent: #4da3ff; --good: #35c48a; --warn: #e8b24d;
 }
 * { box-sizing: border-box; }
+[hidden] { display: none !important; }
 body {
   margin: 0; background: var(--bg); color: var(--ink);
   font: 16px/1.6 ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
@@ -94,10 +95,11 @@ tr.hl td { background: rgba(77,163,255,.07); }
 .pill.soon { color: #e8b24d; border-color: #4a3c1e; }
 .pill.live { color: var(--good); border-color: #1e4a38; }
 label { display: block; font-size: 13px; color: var(--dim); margin: 0 0 6px; }
-input[type=text], input[type=email], input[type=password] {
+input[type=text], input[type=email], input[type=password], select, textarea {
   width: 100%; padding: 10px 12px; border-radius: 8px; border: 1px solid var(--line);
   background: #0f1216; color: var(--ink); font: inherit; font-size: 15px;
 }
+textarea { min-height: 100px; resize: vertical; }
 form.stack { display: grid; gap: 14px; max-width: 420px; }
 .note { font-size: 13px; color: var(--dim); }
 .err { color: #ff9aa2; font-size: 14px; min-height: 20px; }
@@ -114,13 +116,16 @@ footer .wrap { display: flex; gap: 16px; flex-wrap: wrap; }
   .hero { padding: 48px 0 36px; }
   header.top nav { gap: 12px; font-size: 13px; }
   th, td { padding: 10px 6px; }
+  header.top nav { flex-wrap: wrap; justify-content: end; }
 }
 `.trim();
 }
 
-function layout({ title, description, body, script = "", baseUrl = "" }) {
+export function layout({ title, description, body, script = "", baseUrl = "", language = "en", commercial = false }) {
+  const suffix = language === "ar" ? "?lang=ar" : "";
+  const ar = language === "ar";
   return `<!doctype html>
-<html lang="en">
+<html lang="${language}" dir="${ar ? "rtl" : "ltr"}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -135,10 +140,10 @@ function layout({ title, description, body, script = "", baseUrl = "" }) {
 <header class="top"><div class="wrap">
   <a class="brand" href="/">Mizan <span>AI Hub</span></a>
   <nav>
-    <a href="/#pricing">Pricing</a>
+    <a href="/${suffix}#pricing">${ar ? "الأسعار" : "Pricing"}</a>
     <a href="/visibility">AI visibility</a>
-    <a href="/docs">Docs</a>
-    <a href="/console">Console</a>
+    <a href="/docs${suffix}">${ar ? "التوثيق" : "Docs"}</a>
+    <a href="${commercial ? "/account" : "/console"}${suffix}">${ar ? "الحساب" : "Console"}</a>
   </nav>
 </div></header>
 ${body}
@@ -147,7 +152,7 @@ ${body}
   <span class="muted">·</span>
   <a href="/docs">Documentation</a>
   <a href="/v1/pricing">API catalog</a>
-  <a href="/health">Status</a>
+  <a href="${commercial ? "/v1/status" : "/health"}">${ar ? "حالة الخدمة" : "Status"}</a>
   <span class="muted" style="margin-left:auto">${esc(baseUrl)}</span>
 </div></footer>
 ${script ? `<script>${script}</script>` : ""}

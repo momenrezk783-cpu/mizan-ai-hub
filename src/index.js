@@ -25,6 +25,10 @@ import { authenticate, requireAdmin } from "./lib/auth.js";
 import { issueKey, maskKey } from "./lib/keys.js";
 import { monthlyChargeCents, formatUsd, overageUnits } from "./lib/money.js";
 import * as store from "./lib/store.js";
+import { commercialPage } from "./web/commercial.js";
+import { commercialStatus, dispatchCommercial, managed, reconcile } from "./commercial/routes.js";
+import { probe } from "./commercial/inference.js";
+import { bodyJson, fixture } from "./commercial/shared.js";
 
 const registry = createRegistry([aiApi, mcpGateway]);
 
@@ -47,7 +51,7 @@ function wantsHtml(request) {
   return String(request.headers.get("accept") || "").includes("text/html");
 }
 
-function handleIndex({ request, url }) {
+function handleIndex({ request, url, env }) {
   const base = url.origin;
 
   if (wantsHtml(request)) {
@@ -67,6 +71,7 @@ function handleIndex({ request, url }) {
       services: `${base}/v1/services`,
       pricing: `${base}/v1/pricing`,
       signup: `${base}/v1/tenants`,
+      ...(managed(env) ? { status: `${base}/v1/status`, account: `${base}/account` } : {}),
       keys: `${base}/v1/keys`,
       usage: `${base}/v1/usage`,
     },
@@ -134,13 +139,27 @@ async function handleAdminLeads({ env }) {
   return json({ total, leads });
 }
 
-function handleServices() {
-  return json({ services: registry.catalog() });
+async function handleServices({ env }) {
+  const services = registry.catalog();
+  if (!managed(env)) return json({ services });
+  const status = await commercialStatus(env);
+  return json({ services: services.map((service) => service.id === aiApi.id ? {
+    ...service, sellable: status.checkout === "available", plans: [],
+    pricing: "/v1/pricing", inference: status.inference,
+  } : service) });
 }
 
-function handleService({ params }) {
+async function handleService({ params, env }) {
   const service = registry.get(params.id);
   if (!service) throw fail(404, "service_not_found", `No service with id "${params.id}".`);
+  if (managed(env) && service.id === aiApi.id) {
+    const status = await commercialStatus(env);
+    return json({ id: service.id, name: service.name, unit: service.unit,
+      sellable: status.checkout === "available", inference: status.inference, pricing: "/v1/pricing",
+      routes: ["/v1/models", "/v1/chat/completions", "/v1/ai/chat/completions"]
+        .map((path) => ({ path, method: path.endsWith("/models") ? "GET" : "POST", auth_required: true })),
+    });
+  }
   return json({
     id: service.id,
     name: service.name,
@@ -280,24 +299,26 @@ async function handleListKeys({ env, auth }) {
   });
 }
 
-async function handleCreateKey({ request, env, auth }) {
-  const body = await readJson(request).catch(() => ({}));
+async function handleCreateKey({ request, env, auth, account }) {
+  const body = account ? await bodyJson(request, 4096) : await readJson(request).catch(() => ({}));
   const label = optionalString(body, "label", "Additional", 60);
   const mode = optionalString(body, "mode", auth.mode, 4);
-  if (mode !== "live" && mode !== "test") {
+  if ((mode !== "live" && mode !== "test") || (account && mode !== auth.mode)) {
     throw fail(400, "invalid_field", '"mode" must be "live" or "test".');
   }
 
   const key = await issueKey({ mode, pepper: env.API_KEY_PEPPER });
   const keyId = `key_${crypto.randomUUID().replace(/-/g, "").slice(0, 24)}`;
-  await store.insertApiKey(env.DB, {
+  const inserted = await store.insertApiKey(env.DB, {
     id: keyId,
     tenantId: auth.tenantId,
     prefix: key.prefix,
     secretHash: key.secretHash,
     mode: key.mode,
     label,
+    ...(account ? { maximum: 10 } : {}),
   });
+  if (account && !inserted) throw fail(409, "key_limit", "Revoke a key before creating another.");
 
   await store.appendAudit(env.DB, {
     tenantId: auth.tenantId,
@@ -541,6 +562,20 @@ async function runServiceRoute(matched, base) {
 async function dispatch(request, env, execCtx, url, requestId) {
   const segments = url.pathname.split("/").filter((segment) => segment.length > 0);
 
+  if (managed(env)) {
+    if (request.method === "GET" && (
+      (segments.length === 0 && wantsHtml(request)) ||
+      (segments.length === 1 && ["account", "docs", "console"].includes(segments[0]))
+    )) {
+      const page = segments[0] === "docs" ? "docs" : segments.length ? "account" : "home";
+      return html(commercialPage({ page, baseUrl: url.origin, ar: url.searchParams.get("lang") === "ar" }));
+    }
+    const response = await dispatchCommercial({ request, env, execCtx, url, requestId }, {
+      list: handleListKeys, create: handleCreateKey, revoke: handleRevokeKey,
+    });
+    if (response) return response;
+  }
+
   for (const entry of ROUTES) {
     if (entry.method !== request.method) continue;
     const params = matchSegments(entry.pattern, segments);
@@ -558,11 +593,18 @@ async function dispatch(request, env, execCtx, url, requestId) {
 }
 
 export default {
+  async scheduled(controller, env, ctx) {
+    if (!managed(env)) return;
+    ctx.waitUntil(controller.cron === "*/5 * * * *" ? probe(env) : reconcile(env));
+  },
   async fetch(request, env, execCtx) {
     const requestId = crypto.randomUUID();
     const url = new URL(request.url);
     const cors = corsHeaders(env, request);
 
+    if (fixture(env) && !["127.0.0.1", "localhost", "[::1]"].includes(url.hostname)) {
+      return new Response(null, { status: 403 });
+    }
     if (request.method === "OPTIONS") {
       return new Response(null, { status: 204, headers: cors });
     }
@@ -572,12 +614,15 @@ export default {
       response = await dispatch(request, env, execCtx, url, requestId);
     } catch (error) {
       if (!(error instanceof Error)) throw error;
-      response = errorResponse(error, requestId);
+      const path = "/" + url.pathname.split("/").filter(Boolean).join("/");
+      response = errorResponse(error, requestId, path === "/v1/chat/completions" || path === "/v1/models");
     }
 
     const headers = new Headers(response.headers);
     for (const [name, value] of cors) headers.set(name, value);
     headers.set("x-request-id", requestId);
+    if (url.pathname.startsWith("/v1/account") || request.method !== "GET" ||
+      request.headers.has("authorization") || request.headers.has("cookie")) headers.set("cache-control", "no-store");
     return new Response(response.body, { status: response.status, headers });
   },
 };

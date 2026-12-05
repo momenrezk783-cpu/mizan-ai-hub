@@ -29,9 +29,16 @@ binding = "AI"
 [vars]
 ENVIRONMENT = "production"
 # Cheapest model offered by default. Overage prices are set per plan in the service manifests.
+# Publish early-access status until the funded model catalog and merchant configuration are ready.
+COMMERCIAL_MODE = "early-access"
+INFERENCE_ENABLED = "false"
+PAYMENT_SALES_ENABLED = "false"
 DEFAULT_AI_MODEL = "@cf/meta/llama-3.1-8b-instruct"
 # Comma-separated origins allowed to call the public catalog. "*" during development only.
 ALLOWED_ORIGINS = "*"
+
+[triggers]
+crons = ["*/5 * * * *", "*/3 * * * *"]
 
 # --- Production -------------------------------------------------------------
 # Route and custom domain are intentionally absent until the DNS gate is approved.
@@ -55,5 +62,4 @@ ALLOWED_ORIGINS = "*"
 # Secrets (set with `wrangler secret put <NAME> --env production`, never in this file):
 #   API_KEY_PEPPER     required. HMAC-style pepper mixed into every key hash.
 #   ADMIN_TOKEN        required. Bearer token for /v1/admin/*.
-#   STRIPE_SECRET_KEY  optional until checkout ships (Phase 2.4, blocked on processor choice).
-#   STRIPE_WEBHOOK_SECRET  optional, same gate.
+#   Payment, Zoho and provider credentials are documented in docs/07-commercial-launch.md.

@@ -36,14 +36,15 @@ export async function countTenants(db) {
 
 /* -------------------------------------------------------------------------- api keys */
 
-export async function insertApiKey(db, { id, tenantId, prefix, secretHash, mode, label }) {
-  await db
-    .prepare(
-      `INSERT INTO api_keys (id, tenant_id, prefix, secret_hash, mode, label)
-       VALUES (?, ?, ?, ?, ?, ?)`,
-    )
-    .bind(id, tenantId, prefix, secretHash, mode, label)
-    .run();
+export async function insertApiKey(db, { id, tenantId, prefix, secretHash, mode, label, maximum = null }) {
+  const insert = "INSERT INTO api_keys (id, tenant_id, prefix, secret_hash, mode, label)";
+  const values = [id, tenantId, prefix, secretHash, mode, label];
+  const statement = maximum === null ? db.prepare(insert + " VALUES (?, ?, ?, ?, ?, ?)").bind(...values) :
+    db.prepare(insert + ` SELECT ?, ?, ?, ?, ?, ? WHERE (
+      SELECT COUNT(*) FROM api_keys WHERE tenant_id = ? AND revoked_at IS NULL) < ?`)
+      .bind(...values, tenantId, maximum);
+  const result = await statement.run();
+  return (result?.meta?.changes ?? 0) > 0;
 }
 
 /** Looks a key up by its public prefix and joins the tenant status needed for the auth check. */

@@ -6,15 +6,18 @@
   "type": "module",
   "scripts": {
     "dev": "wrangler dev",
+    "preview": "node scripts/preview.mjs",
     "deploy": "wrangler deploy",
     "db:create": "wrangler d1 create mizan-ai-hub",
     "db:migrate:local": "wrangler d1 migrations apply mizan-ai-hub --local",
     "db:migrate": "wrangler d1 migrations apply mizan-ai-hub --remote",
-    "test": "node --test test/",
+    "test": "node --test test/*.test.js",
     "check": "node scripts/check.mjs",
     "verify": "npm run check && npm test"
   },
   "devDependencies": {
+    "esbuild": "0.17.19",
+    "miniflare": "3.20250718.3",
     "wrangler": "^3.99.0"
   },
   "engines": {
