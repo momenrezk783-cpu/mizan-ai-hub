@@ -1,5 +1,8 @@
 # Deploy and secrets
 
+For the EGP prepaid implementation, use the [commercial launch runbook](07-commercial-launch.md).
+The historical deployment workflow below describes the original Hub release.
+
 ## Prerequisites
 
 - Node 20+

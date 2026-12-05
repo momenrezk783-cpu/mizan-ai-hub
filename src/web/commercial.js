@@ -1,0 +1,321 @@
+import { esc, layout } from "./pages.js";
+import { packages, voiceUrl } from "../commercial/shared.js";
+
+export function commercialPage({ page, ar, baseUrl }) {
+  const l = (en, arabic) => ar ? arabic : en;
+  const suffix = ar ? "?lang=ar" : "";
+  const accountUrl = "/account" + suffix;
+  const switchUrl = (page === "home" ? "/" : "/" + page) + (ar ? "" : "?lang=ar");
+  const amount = '<input name="amount" type="text" inputmode="decimal" maxlength="6" required>';
+  const formLabel = (label, field) => "<div><label>" + label + field + "</label></div>";
+  const button = (title) => '<button class="btn primary" type="submit">' + title + "</button>";
+  const email = formLabel(l("Email", "البريد الإلكتروني"),
+    '<input name="email" type="email" autocomplete="email" maxlength="254" required>');
+  const name = formLabel(l("Name", "الاسم"), '<input name="name" type="text" autocomplete="name" maxlength="100">');
+  const voice = `<a href="${voiceUrl}">Mizan Voice</a>`;
+
+  let body;
+  if (page === "home") body = `
+<main>
+<div class="hero"><div class="wrap">
+  <h1>${l("Managed AI API for Egypt", "واجهة ذكاء اصطناعي مُدارة لمصر")}</h1>
+  <p class="lead">${l("Pay in Egyptian pounds for the tokens you use. Start with EGP 25 and set a monthly spending limit.",
+    "ادفع بالجنيه المصري حسب استخدامك. اشحن رصيدك ابتداءً من ٢٥ جنيهًا وحدّد سقفًا شهريًا للإنفاق.")}</p>
+  <p id="status">${l("Checking service status…", "جارٍ التحقق من حالة الخدمة…")}</p>
+  <div class="cta"><a class="btn primary" href="${accountUrl}">${l("Customer account", "حساب العميل")}</a>
+  <a class="btn" href="#early">${l("Register for early access", "سجّل للوصول المبكر")}</a></div>
+</div></div>
+<section id="pricing"><div class="wrap">
+  <h2>${l("Prepaid credits", "الرصيد المدفوع مقدمًا")}</h2>
+  <div class="grid">${packages.map((p) => p / 100).map((n) => `<div class="card"><h3>EGP ${n}</h3></div>`).join("")}</div>
+  <h3>${l("Model prices per million tokens", "أسعار النماذج لكل مليون رمز")}</h3><ul id="models"></ul>
+</div></section>
+<section id="early"><div class="wrap">
+  <h2>${l("Early access", "الوصول المبكر")}</h2>
+  <p>${l("Leave your email for launch updates.", "اترك بريدك لتصلك تحديثات الإطلاق.")}</p>
+  <form class="stack" id="early-form">${name}${email}
+    <label><input name="voice" type="checkbox"> ${l("I’m also interested in Mizan Voice", "أرغب أيضًا في معرفة المزيد عن Mizan Voice")}</label>
+    ${button(l("Register", "سجّل"))}
+  </form>
+</div></section>
+<section><div class="wrap"><h2>Mizan Voice</h2><p>${l("Explore managed voice services from Mizan.", "اكتشف خدمات الصوت المُدارة من ميزان.")}</p>${voice}</div></section>
+</main>`;
+
+  if (page === "docs") body = `
+<main class="wrap hero">
+<h1>${l("Managed AI API documentation", "توثيق واجهة الذكاء الاصطناعي")}</h1>
+<ol>
+<li>${l("Verify your email in your customer account.", "أكّد بريدك الإلكتروني من حساب العميل.")}</li>
+<li>${l("When checkout is available, top up in EGP and choose a monthly limit.", "عند توفر الدفع، اشحن رصيدك بالجنيه المصري واضبط سقف الإنفاق الشهري.")}</li>
+<li>${l("Create an API key and save it securely. The full key appears once.", "أنشئ مفتاح API واحفظه بأمان. يُعرض المفتاح الكامل مرة واحدة.")}</li>
+<li>${l("Use a model ID returned by the models endpoint.", "استخدم معرّف نموذج من قائمة النماذج.")}</li>
+</ol>
+<pre>curl ${esc(baseUrl)}/v1/models \\
+  -H "Authorization: Bearer $MIZAN_API_KEY"
+
+curl ${esc(baseUrl)}/v1/chat/completions \\
+  -H "Authorization: Bearer $MIZAN_API_KEY" \\
+  -H "Content-Type: application/json" \\
+  -d '{"model":"MODEL_ID","messages":[{"role":"user","content":"Hello"}],"max_tokens":128}'</pre>
+<p>${l("Use the /v1 base URL with clients that support OpenAI-style text chat. The original /v1/ai/chat/completions path is also accepted. Available chat requests return a single text choice without streaming.",
+  "استخدم عنوان /v1 الأساسي مع تطبيقات الدردشة النصية المتوافقة مع OpenAI. يعمل المسار الأصلي /v1/ai/chat/completions أيضًا. تُرجع الدردشة إجابة نصية واحدة دون بث.")}</p>
+<p>${l("402 means a credit or spending limit was reached. 429 means the request rate was exceeded. Failed inference does not use customer credit.",
+  "يشير 402 إلى بلوغ حد الرصيد أو الإنفاق، ويشير 429 إلى تجاوز معدل الطلبات. لا تُخصم رسوم عند فشل النموذج.")}</p>
+<a href="${accountUrl}">${l("Open your account", "افتح حسابك")}</a></main>`;
+
+  if (page === "account") body = `
+<main>
+<div class="hero"><div class="wrap">
+  <h1>${l("Customer account", "حساب العميل")}</h1>
+  <p id="status">${l("Checking service status…", "جارٍ التحقق من حالة الخدمة…")}</p>
+  <form class="stack" id="login" hidden>${name}${email}
+    <details><summary>${l("Link an existing Hub account", "اربط حساب ميزان الحالي")}</summary>
+    ${formLabel(l("Existing API key", "مفتاح API الحالي"), '<input name="legacy_key" type="password" autocomplete="off">')}</details>
+    ${button(l("Email me a sign-in link", "أرسل رابط تسجيل الدخول"))}
+  </form>
+  <button class="btn primary" id="verify" hidden>${l("Verify and sign in", "أكّد البريد وسجّل الدخول")}</button>
+  <div id="dashboard" hidden>
+    <p id="identity"></p><p id="wallet"></p>
+    <form class="stack" id="limit">${formLabel(l("Monthly spending limit in EGP", "سقف الإنفاق الشهري بالجنيه"), amount)}
+    ${button(l("Save limit", "احفظ الحد"))}</form>
+    <button class="btn" id="logout">${l("Sign out", "سجّل الخروج")}</button>
+  </div>
+</div></div>
+<div id="data" hidden>
+  <section><div class="wrap">
+    <h2>${l("Top-ups and invoices", "شحن الرصيد والفواتير")}</h2>
+    <form class="stack" id="topup" hidden>
+      ${formLabel(l("Top-up in EGP (25–499)", "الشحن بالجنيه المصري (٢٥–٤٩٩)"), amount)}
+      <div class="cta">${packages.map((p) => p / 100).map((n) => `<button class="btn package" type="button" value="${n}">EGP ${n}</button>`).join("")}</div>
+      ${formLabel(l("Payment provider", "مزوّد الدفع"), '<select name="provider"></select>')}
+      <fieldset id="billing" hidden disabled><legend>${l("Paymob billing details", "بيانات فوترة Paymob")}</legend>
+      ${[["first_name","First name","الاسم الأول"],["last_name","Last name","اسم العائلة"],
+         ["phone","Phone (+20)","الهاتف (+٢٠)"],["city","City","المدينة"],["street","Street","الشارع"],
+         ["building","Building","المبنى"]].map(([field,en,arabic]) => formLabel(l(en,arabic),
+         `<input type="text" maxlength="100" name="${field}" required>`)).join("")}</fieldset>
+      ${button(l("Continue to checkout", "انتقل إلى الدفع"))}
+    </form>
+    <button class="btn" id="fixture-confirm" hidden>${l("Confirm simulated payment", "أكّد الدفع التجريبي")}</button>
+    <ul id="topups"></ul>
+  </div></section>
+  <section><div class="wrap"><h2>${l("Model pricing and monthly usage", "أسعار النماذج والاستخدام الشهري")}</h2>
+    <p>${l("Model prices are in EGP per million input/output tokens.", "الأسعار بالجنيه المصري لكل مليون رمز إدخال أو إخراج.")}</p>
+    <ul id="models"></ul><ul id="usage"></ul>
+  </div></section>
+  <section><div class="wrap"><h2>${l("API keys", "مفاتيح API")}</h2>
+    <form class="stack" id="key-form">${formLabel(l("Key label", "اسم المفتاح"),
+      '<input type="text" name="label" maxlength="60">')}${button(l("Create key", "أنشئ مفتاحًا"))}</form>
+    <pre id="new-key" class="keybox" hidden></pre><ul id="keys"></ul>
+  </div></section>
+  <section><div class="wrap"><h2>${l("Support", "الدعم")}</h2>
+    <form class="stack" id="support">
+      ${formLabel(l("Subject", "الموضوع"), '<input type="text" name="subject" maxlength="120" required>')}
+      ${formLabel(l("Message", "الرسالة"), '<textarea name="message" maxlength="4000" required></textarea>')}
+      ${button(l("Send support request", "أرسل طلب دعم"))}
+    </form><ul id="tickets"></ul>
+    <p>${voice}</p><button class="btn" id="voice-interest">${l("Ask about Mizan Voice", "استفسر عن Mizan Voice")}</button>
+  </div></section>
+</div></main>`;
+
+  const words = {
+    available: l("Available", "متاح"), unavailable: l("Unavailable", "غير متاح"),
+    inference: l("Inference", "تشغيل النماذج"), checkout: l("Checkout", "الدفع"),
+    preview: l("Local fixtures · simulated payments and inference", "معاينة محلية · محاكاة الدفع وتشغيل النماذج"),
+    sandbox: l("Merchant sandbox · test payments", "بيئة اختبار التاجر · مدفوعات تجريبية"),
+    sent: l("Check your email for a sign-in link.", "تحقق من بريدك لفتح رابط تسجيل الدخول."),
+    received: l("Received", "تم الاستلام"), retry: l("The request could not be completed.", "تعذّر إتمام الطلب."),
+    balance: l("Available credit", "الرصيد المتاح"), revoke: l("Revoke", "ألغِ المفتاح"),
+    verify: l("Open fixture verification link", "افتح رابط التأكيد التجريبي"),
+    fixtureLink: l("Fixture sign-in link ready.", "رابط تسجيل الدخول التجريبي جاهز."),
+    invoice: l("Download invoice", "نزّل الفاتورة"), pay: l("Resume checkout", "تابع الدفع"),
+    noModels: l("No model pricing is published yet.", "لم تُنشر أسعار النماذج بعد."),
+    charged: l("Charged", "المبلغ المخصوم"), copy: l("Copy this key now. It is shown once.", "انسخ المفتاح الآن، فهو يُعرض مرة واحدة."),
+    ready: l("Queued", "في قائمة الانتظار"),
+    running: l("Sending", "جارٍ الإرسال"),
+    review: l("Under review", "قيد المراجعة"), paid: l("Paid", "تم الدفع"),
+    refunded: l("Refunded", "تم رد المبلغ"), partially_refunded: l("Partially refunded", "تم رد جزء من المبلغ"),
+    expired: l("Expired", "منتهي الصلاحية"), pending: l("Pending payment", "بانتظار الدفع"),
+    creating: l("Creating checkout", "جارٍ إنشاء جلسة الدفع"), done: l("Synced", "تمت المزامنة"),
+    active: l("Active", "نشط"), awaiting_provider: l("Awaiting provider", "بانتظار المزوّد"),
+    awaiting_credits: l("Awaiting credits", "بانتظار شحن الرصيد"), under_review: l("Under review", "قيد المراجعة"),
+    spending_limit: l("Spending limit reached", "تم بلوغ سقف الإنفاق"),
+  };
+  const script = `
+const t = ${JSON.stringify(words)};
+const by = (id) => document.getElementById(id);
+const msg = (text) => { by("notice").textContent = text; };
+const egp = (n) => new Intl.NumberFormat(${ar ? '"ar-EG"' : '"en-EG"'}, {
+  style: "currency", currency: "EGP", maximumFractionDigits: 6
+}).format(n);
+async function api(path, method, data, extra) {
+  const opt = method ? { method, headers: { "content-type": "application/json", ...extra },
+    body: JSON.stringify(data || {}) } : {};
+  const response = await fetch(path, opt);
+  const result = await response.json();
+  if (!response.ok) throw Object.assign(new Error(result.error?.message || t.retry), { status: response.status });
+  return result;
+}
+function attach(id, fn) {
+  by(id)?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const submit = e.submitter;
+    if (submit) submit.disabled = true;
+    msg("");
+    try { await fn(Object.fromEntries(new FormData(e.target)), e.target); }
+    catch (error) { msg(${ar} ? t.retry : error.message); }
+    finally { if (submit) submit.disabled = false; }
+  });
+}
+function action(id, fn) {
+  by(id)?.addEventListener("click", async () => {
+    const button = by(id);
+    button.disabled = true;
+    try { await fn(); } catch (error) { msg(${ar} ? t.retry : error.message); }
+    finally { button.disabled = false; }
+  });
+}
+function link(title, href) {
+  const node = document.createElement("a");
+  node.textContent = title;
+  node.href = href;
+  return node;
+}
+function items(target, values, render) {
+  if (!by(target)) return;
+  by(target).replaceChildren(...values.map((value) => {
+    const li = document.createElement("li");
+    render(li, value);
+    return li;
+  }));
+}
+function showStatus(data) {
+  if (by("status")) by("status").textContent =
+    (data.mode === "fixture" ? t.preview + " · " : data.mode === "sandbox" ? t.sandbox + " · " : "") +
+    t.inference + " · " + t[data.inference] + " / " + t.checkout + " · " + t[data.checkout];
+  items("models", data.models.length ? data.models : [null], (li, model) => {
+    li.textContent = model ? model.id + " · " + egp(model.input_micros_per_million / 1e6) + " / " +
+      egp(model.output_micros_per_million / 1e6) + " · " + t[model.available ? "available" : "unavailable"] : t.noModels;
+  });
+}
+const locale = ${JSON.stringify(ar ? "ar" : "en")};
+attach("early-form", async (data, form) => {
+  await api("/v1/early-access", "POST", { ...data, locale, voice: data.voice === "on" });
+  form.reset(); msg(t.received);
+});
+attach("login", async (data, form) => {
+  const result = await api("/v1/account/login", "POST", { ...data, locale });
+  form.reset(); msg(result.fixture_verification_url ? t.fixtureLink : t.sent);
+  if (result.fixture_verification_url) by("notice").append(" · ", link(t.verify, result.fixture_verification_url));
+});
+let verifyToken;
+function readLink() {
+  const match = /^#verify=([a-f0-9]{64})$/.exec(location.hash);
+  if (match && by("verify")) {
+    verifyToken = match[1];
+    history.replaceState(null, "", location.pathname + location.search);
+    by("verify").hidden = false;
+  }
+}
+addEventListener("hashchange", readLink);
+readLink();
+action("verify", async () => {
+  await api("/v1/account/verify", "POST", { token: verifyToken });
+  verifyToken = null; by("verify").hidden = true; await refresh();
+});
+action("logout", async () => { await api("/v1/account/logout", "POST"); location.reload(); });
+action("voice-interest", async () => { await api("/v1/account/voice-interest", "POST"); msg(t.received); });
+const fixtureId = new URLSearchParams(location.search).get("fixture");
+action("fixture-confirm", async () => {
+  await api("/v1/account/topups/fixture-confirm", "POST", { id: fixtureId });
+  history.replaceState(null, "", location.pathname + (locale === "ar" ? "?lang=ar" : ""));
+  by("fixture-confirm").hidden = true;
+  await refresh();
+});
+function piastres(value) {
+  const digits = "٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹";
+  const normalized = value.trim().replace(/[٠-٩۰-۹]/g, (digit) => digits.indexOf(digit) % 10).replace("٫", ".");
+  if (!/^\\d{1,3}(\\.\\d{1,2})?$/.test(normalized)) throw new Error(t.retry);
+  return Math.round(Number(normalized) * 100);
+}
+attach("limit", async (data) => {
+  await api("/v1/account/limit", "POST", { piastres: piastres(data.amount) }); await refresh();
+});
+attach("key-form", async (data, form) => {
+  const key = await api("/v1/account/keys", "POST", data);
+  by("new-key").textContent = t.copy + "\\n" + key.key;
+  by("new-key").hidden = false; form.reset(); await refresh();
+});
+attach("support", async (data, form) => {
+  await api("/v1/account/support", "POST", data); form.reset(); await refresh(); msg(t.received);
+});
+function billingToggle() {
+  const billing = by("billing");
+  billing.hidden = billing.disabled = by("topup").elements.provider.value !== "paymob";
+}
+by("topup")?.elements.provider.addEventListener("change", billingToggle);
+document.querySelectorAll(".package").forEach((button) => button.addEventListener("click", () => {
+  by("topup").elements.amount.value = button.value;
+}));
+let checkout;
+attach("topup", async (data) => {
+  const payload = { ...data, piastres: piastres(data.amount) };
+  const serialized = JSON.stringify(payload);
+  if (checkout?.body !== serialized) checkout = { body: serialized, key: crypto.randomUUID() };
+  const result = await api("/v1/account/topups", "POST", payload, { "idempotency-key": checkout.key });
+  if (result.checkout_url) {
+    const checkoutUrl = new URL(result.checkout_url);
+    if (result.mode === "fixture" && locale === "ar") checkoutUrl.searchParams.set("lang", "ar");
+    location.assign(checkoutUrl.href);
+  }
+  else { await refresh(); msg(t[result.state] ?? result.state); }
+});
+async function refresh() {
+  const status = await api("/v1/status");
+  showStatus(status);
+  if (!by("dashboard")) return;
+  let data;
+  try { data = await api("/v1/account"); }
+  catch (error) {
+    if (error.status !== 401) throw error;
+    by("login").hidden = false; return;
+  }
+  by("dashboard").hidden = by("data").hidden = false;
+  by("login").hidden = true;
+  by("identity").textContent = data.account.email + " · " + t[data.account.activation];
+  by("wallet").textContent = t.balance + " · " + egp(data.wallet.available_micros / 1e6);
+  by("limit").elements.amount.value = data.wallet.monthly_limit_micros / 1e6;
+  const provider = by("topup").elements.provider;
+  provider.replaceChildren(...data.processors.map((name) => new Option(name, name)));
+  by("topup").hidden = data.processors.length === 0;
+  billingToggle();
+  by("fixture-confirm").hidden = data.mode !== "fixture" ||
+    !data.topups.some((entry) => entry.id === fixtureId && entry.state === "pending");
+  items("topups", data.topups, (li, p) => {
+    li.textContent = egp(p.piastres / 100) + " · " + t[p.state] +
+      (p.invoice_number ? " · " + p.invoice_number : p.invoice_state ? " · " + t[p.invoice_state] : "");
+    if (p.invoice_download) li.append(" · ", link(t.invoice, p.invoice_download));
+    if (p.checkout_url && data.processors.includes(p.provider)) li.append(" · ", link(t.pay, p.checkout_url));
+  });
+  items("usage", data.usage, (li, u) => {
+    li.textContent = u.model + " · " + u.input_tokens + " / " + u.output_tokens + " · " + t.charged + " " + egp(u.charged_micros / 1e6);
+  });
+  items("tickets", data.tickets, (li, ticket) => { li.textContent = (ticket.ticket_number || ticket.id) + " · " + t[ticket.state]; });
+  const keys = await api("/v1/account/keys");
+  items("keys", keys.keys.filter((key) => !key.revoked_at), (li, key) => {
+    li.textContent = key.label + " · " + key.masked + " ";
+    const button = document.createElement("button");
+    button.type = "button"; button.className = "btn"; button.textContent = t.revoke;
+    button.onclick = async () => {
+      button.disabled = true;
+      try { await api("/v1/account/keys/" + key.id, "DELETE"); await refresh(); }
+      catch (error) { msg(${ar} ? t.retry : error.message); button.disabled = false; }
+    };
+    li.append(button);
+  });
+}
+if (by("status")) refresh().catch(() => msg(t.retry));
+`;
+  body += `<div class="wrap"><p id="notice" role="status" aria-live="polite"></p><a href="${switchUrl}">${ar ? "English" : "العربية"}</a></div>`;
+  return layout({ title: "Mizan AI Hub", description: l("Managed AI API for Egypt", "واجهة ذكاء اصطناعي مُدارة لمصر"),
+    body, script, baseUrl, language: ar ? "ar" : "en", commercial: true });
+}
