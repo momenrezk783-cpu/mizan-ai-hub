@@ -3,14 +3,18 @@ import { modelStatus } from "./inference.js";
 import { paymentMode, processor } from "./processors.js";
 import { bodyJson, commercialOrigin, fixture, id, limitedText, mac, minimum, now, PIASTRE, rate, s } from "./shared.js";
 import { zohoReady } from "./zoho.js";
+import { preorderAllowed } from "./launch.js";
 
-export async function topupOptions(env, catalog) {
+export async function topupOptions(env, catalog, tenantId) {
   const mode = paymentMode(env);
   const health = catalog ?? await modelStatus(env);
-  if (!mode || !health.some((model) => model.available)) return [];
+  if (!mode) return [];
+  if (mode === "live") {
+    if (!tenantId || !(await preorderAllowed(env, tenantId, undefined, true))) return [];
+  } else if (!health.some((model) => model.available)) return [];
   if (mode === "live" && (env.PAYMENT_SALES_ENABLED !== "true" || !zohoReady(env, "invoice"))) return [];
   if (mode !== "fixture" && (!commercialOrigin(env) || !zohoReady(env, "mail"))) return [];
-  return (mode === "fixture" ? ["fixture"] : ["paymob", "xpay"]).filter((name) => processor(env, name));
+  return (mode === "fixture" ? ["fixture"] : mode === "live" ? ["paymob"] : ["paymob", "xpay"]).filter((name) => processor(env, name));
 }
 
 function billingData(body, provider) {
@@ -36,6 +40,7 @@ export async function createTopup({ env, request, account, url }) {
   const mode = paymentMode(env);
   const current = await s(db, "SELECT * FROM credit_topups WHERE tenant_id = ? AND idem_key = ?", account.id, key).first();
   if (current) {
+    if (mode === "live" && ["creating","pending"].includes(current.state) && !(await preorderAllowed(env,account.id,amount,true))) throw fail(409,"offer_unavailable","The offer is no longer payable.");
     const response = existingCheckout(current, { amount, provider, mode });
     if (provider !== "xpay" || current.state !== "creating" || current.created_at < now() - 3600 ||
        !(await topupOptions(env)).includes(provider)) return response;
@@ -44,15 +49,21 @@ export async function createTopup({ env, request, account, url }) {
     if (!retry) return response;
     return openCheckout({ env, db, provider, topup: retry, account, url, billing: {} });
   }
-  const allowed = await topupOptions(env);
+  const offer = mode === "live" ? await preorderAllowed(env, account.id, amount) : null;
+  if (mode === "live" && !offer) throw fail(409,"offer_required","Accept the exact launch offer before payment.");
+  const allowed = await topupOptions(env, undefined, account.id);
   if (!allowed.includes(provider)) throw fail(503, "checkout_unavailable", "Checkout is unavailable. You can register for early access.");
   const billing = billingData(body, provider);
-  const topup = await s(db, `INSERT INTO credit_topups (id, tenant_id, idem_key, provider, mode, piastres, checked_at)
-    SELECT ?, ?, ?, ?, ?, ?, ?
-    WHERE (SELECT COUNT(*) FROM credit_topups WHERE tenant_id = ? AND state IN ('creating','pending')
+  const topup = await s(db, `INSERT INTO credit_topups (id, tenant_id, idem_key, provider, mode, piastres, checked_at, launch_offer_id)
+    SELECT ?, ?, ?, ?, ?, ?, ?, ?
+    WHERE (? IS NULL OR EXISTS (SELECT 1 FROM launch_offer o WHERE o.id=? AND o.state='accepted' AND o.activation_deadline>unixepoch()))
+    AND (SELECT COUNT(*) FROM credit_topups WHERE tenant_id = ? AND state IN ('creating','pending')
            AND created_at > ?) < 4
     ON CONFLICT (tenant_id, idem_key) DO NOTHING RETURNING *`,
-  id("top_"), account.id, key, provider, mode, amount, now(), account.id, now() - 86400).first();
+  id("top_"), account.id, key, provider, mode, amount, now(), offer?.id ?? null, offer?.id ?? null, offer?.id ?? null, account.id, now() - 86400).first().catch(error => {
+    if (String(error).includes("UNIQUE constraint failed: credit_topups.launch_offer_id")) throw fail(409,"offer_already_used","An order already exists for this offer.");
+    throw error;
+  });
   if (!topup) {
     const previous = await s(db, "SELECT * FROM credit_topups WHERE tenant_id = ? AND idem_key = ?", account.id, key).first();
     if (previous) return existingCheckout(previous, { amount, provider, mode });

@@ -6,6 +6,8 @@ import { confirmFixtureTopup, createTopup, reconcilePayments, refundTopup, topup
 import { paymentMode } from "./processors.js";
 import { bodyJson, fixture, id, minimum, now, packages, PIASTRE, rate, s, voiceUrl } from "./shared.js";
 import { invoicePdf, reconcileJobs } from "./zoho.js";
+import { adminLaunch, customerLaunch, customerOffer, offerRow, liveLaunch, liveOfferReady } from "./launch.js";
+import { walletInstructions, reportWallet, walletAdmin } from "./manual-wallet.js";
 
 export function managed(env) {
   return Boolean(env.COMMERCIAL_MODE) || fixture(env);
@@ -62,11 +64,21 @@ async function dashboard(env, account) {
     account.id, period).first(),
     s(db, "SELECT 1 AS flag FROM credit_topups WHERE tenant_id = ? AND state = 'review' LIMIT 1", account.id).first(),
   ]);
+  const launchRow = liveLaunch(env) ? await offerRow(env,account.id) : null;
+  const launch = customerOffer(launchRow);
+  if (liveLaunch(env)) {
+    status.processors = await topupOptions(env, status.models, account.id);
+    status.checkout = status.processors.length ? "available" : "unavailable";
+    if (!(await liveOfferReady(env,account.id))) status.inference = "unavailable";
+    if (launch?.state === "service_ready" && status.inference !== "available") launch.state = "suspended";
+  }
   const available = wallet.balance - wallet.reserved;
   const activation = attention ? "under_review" : status.inference !== "available" ? "awaiting_provider" :
     available <= 0 ? "awaiting_credits" : spending.committed >= wallet.monthly_limit ? "spending_limit" : "active";
   return json({
     account: { ...account, verified: true, activation },
+    launch_offer: launch,
+    manual_wallet: walletInstructions(env,launchRow),
     wallet: { balance_micros: wallet.balance, reserved_micros: wallet.reserved,
       available_micros: Math.max(0, available), monthly_limit_micros: wallet.monthly_limit,
       monthly_committed_micros: spending.committed },
@@ -179,8 +191,8 @@ export async function dispatchCommercial(ctx, keyHandlers) {
   await ensureEnvironment(env);
   switch (endpoint) {
     case "GET /v1/models": {
-      await authenticate(request, env, execCtx);
-      const models = await modelStatus(env);
+      const auth = await authenticate(request, env, execCtx);
+      const models = liveLaunch(env) && !(await liveOfferReady(env, auth.tenantId)) ? [] : await modelStatus(env);
       return json({ object: "list", data: models.filter((entry) => entry.available).map(({ id }) => ({
         id, object: "model", created: 0, owned_by: "mizan-ai-hub",
       })) });
@@ -203,6 +215,18 @@ export async function dispatchCommercial(ctx, keyHandlers) {
   }
   if (path.startsWith("/v1/admin/commercial/")) {
     requireAdmin(request, env);
+    if (endpoint === "GET /v1/admin/commercial/launch") {
+      const o=await offerRow(env);
+      const wallet=o?.payment_provider==="manual-wallet" ? await s(env.DB,"SELECT provider_order AS reported_reference,state,piastres FROM credit_topups WHERE id=?",o.payment_id).first():null;
+      return json({offer:customerOffer(o),manual_wallet_report:wallet});
+    }
+    if (endpoint === "POST /v1/admin/commercial/wallet/confirm") return walletAdmin(ctx,"confirm");
+    if (endpoint === "POST /v1/admin/commercial/wallet/refund") return walletAdmin(ctx,"refund");
+    if (endpoint === "POST /v1/admin/commercial/launch") return adminLaunch(ctx);
+    if (endpoint === "GET /v1/admin/commercial/glassbox-outbox") {
+      const {results} = await s(env.DB,"SELECT payload FROM launch_glassbox_outbox ORDER BY created_at,event_id LIMIT 100").all();
+      return json({events:results.map(row=>JSON.parse(row.payload))});
+    }
     if (endpoint === "GET /v1/admin/commercial/overview") return json(await reconciliationOverview(env));
     if (endpoint === "POST /v1/admin/commercial/probe") return json({ checks: await probe(env) });
     if (endpoint === "POST /v1/admin/commercial/funding") return funding(ctx);
@@ -226,6 +250,9 @@ export async function dispatchCommercial(ctx, keyHandlers) {
   const args = { ...ctx, account, auth };
   switch (endpoint) {
     case "GET /v1/account": return dashboard(env, account);
+    case "POST /v1/account/launch/wallet-report": return reportWallet(args);
+    case "POST /v1/account/launch/accept": return customerLaunch(args, "accept");
+    case "POST /v1/account/launch/cancel": return customerLaunch(args, "cancel");
     case "POST /v1/account/limit": return setLimit(args);
     case "POST /v1/account/topups": return createTopup(args);
     case "POST /v1/account/topups/fixture-confirm": return confirmFixtureTopup(args);

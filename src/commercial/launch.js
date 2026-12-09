@@ -1,0 +1,143 @@
+
+import { fail, json } from "../lib/http.js";
+import { bodyJson, id, now, PIASTRE, s } from "./shared.js";
+import { isOpenRouter, openRouterPolicy } from "./openrouter.js";
+
+export const liveLaunch = env => env.COMMERCIAL_MODE === "live";
+const opaque = x => typeof x === "string" && /^[A-Za-z0-9_-]{1,128}$/.test(x);
+const positive = x => Number.isSafeInteger(x) && x > 0;
+
+export function singleCatalog(env) {
+  let list;
+  try { list = JSON.parse(env.MODEL_CATALOG || "[]"); } catch { return null; }
+  const m = Array.isArray(list) && list.length === 1 ? list[0] : null;
+  if (!m || !opaque(m.id) || !positive(m.input) || !positive(m.output) ||
+      m.input > 1e9 || m.output > 1e9 || !positive(m.inputLimit) || m.inputLimit > 64000 ||
+      !positive(m.outputLimit) || m.outputLimit > 8192 || m.routes?.length !== 1 ||
+      m.routes[0]?.provider !== "compatible" || typeof m.routes[0].model !== "string" ||
+      !m.routes[0].model || !env.UPSTREAM_URL) return null;
+  try { const u = new URL(env.UPSTREAM_URL); if (u.protocol !== "https:" || u.username || u.password) return null; }
+  catch { return null; }
+  if (isOpenRouter(env) && !openRouterPolicy(env,m,m.routes[0])) return null;
+  return { model: m, routeKey: JSON.stringify([m.id, "compatible", m.routes[0].model]) };
+}
+
+export async function offerRow(env, tenantId) {
+  return s(env.DB, `SELECT o.*, p.id AS payment_id, p.state AS payment_state, p.provider_payment, p.provider AS payment_provider,
+    p.return_from_refund, EXISTS (SELECT 1 FROM credit_refunds r WHERE r.topup_id = p.id
+      AND r.state IN ('submitting','review','succeeded')) AS refund_hold
+    FROM launch_offer o LEFT JOIN credit_topups p ON p.launch_offer_id = o.id
+    WHERE (? IS NULL OR o.tenant_id = ?)`, tenantId ?? null, tenantId ?? null).first();
+}
+
+export function currentOffer(env, o) {
+  return !!o && o.catalog === env.MODEL_CATALOG && o.upstream_url === env.UPSTREAM_URL && !!singleCatalog(env);
+}
+export function paid(o) {
+  return o?.payment_state === "paid" && !!o.provider_payment && o.return_from_refund === 0 && !o.refund_hold;
+}
+export function customerOffer(o, timestamp = now()) {
+  if (!o) return null;
+  let state = o.state;
+  if (["offered","accepted"].includes(state) && timestamp >= o.activation_deadline) state = paid(o) ? "refund_requested" : "expired";
+  else if (state === "accepted") state = paid(o) ? "verified_payment" : "payment_pending";
+  else if (state === "settled") state = timestamp >= o.activation_deadline ? "refund_requested" : "capacity_pending";
+  else if (state === "provisioning") state = timestamp >= o.activation_deadline ? "refund_requested" : "provider_activation";
+  else if (state === "active") state = paid(o) && o.valid_until > timestamp && o.budget_micros > o.exposed_micros ? "service_ready" : "suspended";
+  if (o.payment_state === "refunded") state = "refunded";
+  else if (o.payment_state === "partially_refunded" || o.payment_state === "review" || o.refund_hold) state = "under_review";
+  return { id:o.id, model_id:o.model_id, amount_piastres:o.amount_piastres, state,
+    revision:o.revision, activation_deadline:new Date(o.activation_deadline*1000).toISOString(),
+    terms:"Payment does not activate service. Capacity is provisioned only after funds settle. If activation fails or is cancelled before use, request a full refund through support. No unlimited usage. Single pilot only, funded capacity expires within seven days of provisioning; no automatic renewal. Unused credits after expiry require manual reconciliation and any applicable refund.",
+    valid_until:o.valid_until ? new Date(o.valid_until*1000).toISOString() : null };
+}
+export async function liveOfferReady(env, tenantId) {
+  if (!liveLaunch(env)) return null;
+  const o = await offerRow(env, tenantId);
+  return currentOffer(env,o) && !!env.UPSTREAM_API_KEY && paid(o) && o.state === "active" && o.valid_until > now() &&
+    o.budget_micros > o.exposed_micros ? o : null;
+}
+export async function preorderAllowed(env, tenantId, amount, allowExisting = false) {
+  if (!liveLaunch(env) || env.MANUAL_WALLET_ENABLED === "true" || env.PREORDER_MERCHANT_VERIFIED !== "true") return null;
+  const o = await offerRow(env, tenantId);
+  return currentOffer(env,o) && o.state === "accepted" && o.activation_deadline > now() &&
+    (!o.payment_id || (allowExisting && ["creating","pending"].includes(o.payment_state))) && (amount === undefined || o.amount_piastres === amount) ? o : null;
+}
+
+export async function customerLaunch({env, request, account}, action) {
+  const o = await offerRow(env,account.id);
+  if (!o) throw fail(404,"offer_not_found","No launch offer exists for your account.");
+  const body = await bodyJson(request,4096);
+  if (body.id !== o.id || body.revision !== o.revision) throw fail(409,"offer_changed","Refresh the offer.");
+  let target;
+  if (action === "accept" && o.state === "offered" && currentOffer(env,o) &&
+      o.activation_deadline > now() && body.accept_terms === true) target = "accepted";
+  if (action === "cancel" && ["offered","accepted","settled","provisioning"].includes(o.state))
+    target = o.payment_id ? "refund_requested" : "cancelled";
+  if (!target) throw fail(409,"offer_transition","This action is unavailable.");
+  const updated = await s(env.DB,`UPDATE launch_offer SET state = ?, revision = revision + 1,
+    accepted_at = CASE WHEN ? = 'accepted' THEN ? ELSE accepted_at END
+    WHERE id = ? AND tenant_id = ? AND revision = ? RETURNING id`,target,target,now(),o.id,account.id,o.revision).first();
+  if (!updated) throw fail(409,"offer_changed","Refresh the offer.");
+  return json({offer:customerOffer(await offerRow(env,account.id))});
+}
+
+export async function adminLaunch({env, request}) {
+  if (!liveLaunch(env)) throw fail(409,"launch_mode","The pilot requires live-mode configuration; checkout remains separately disabled.");
+  const body = await bodyJson(request,8192);
+  const db = env.DB, t = now(), catalog = singleCatalog(env);
+  if (body.action === "offer") {
+    if (!catalog || !opaque(body.tenant_id) || !positive(body.amount_piastres) ||
+        body.amount_piastres < 2500 || body.amount_piastres > 49900 ||
+        !Number.isSafeInteger(body.activation_deadline) || body.activation_deadline < t+3600 ||
+        body.activation_deadline > t+14*86400) throw fail(400,"invalid_offer","Configure one compatible model and a bounded offer with an activation deadline.");
+    const inserted = await s(db,`INSERT OR IGNORE INTO launch_offer
+      (singleton,id,tenant_id,catalog,upstream_url,model_id,route_key,amount_piastres,activation_deadline,state)
+      SELECT 1,?,tenant_id,?,?,?,?,?,?,'offered' FROM commercial_accounts WHERE tenant_id = ? RETURNING id`,
+      id("offer_"),env.MODEL_CATALOG,env.UPSTREAM_URL,catalog.model.id,catalog.routeKey,body.amount_piastres,body.activation_deadline,body.tenant_id).first();
+    if (!inserted) throw fail(409,"pilot_exists","Only one verified pilot customer is supported.");
+    return json({offer:customerOffer(await offerRow(env,body.tenant_id))},{status:201});
+  }
+  const o = await offerRow(env);
+  if (!o || body.id !== o.id || body.revision !== o.revision) throw fail(409,"offer_changed","Refresh the offer.");
+  let sql, args;
+  if (body.action === "settlement" && o.state === "accepted" && paid(o) &&
+      opaque(body.settlement_ref) && positive(body.net_piastres) && body.net_piastres <= o.amount_piastres &&
+      body.transaction_id === o.provider_payment && o.activation_deadline > t) {
+    sql="state='settled', settlement_ref=?, net_piastres=?"; args=[body.settlement_ref,body.net_piastres];
+  } else if (body.action === "capacity" && o.state === "settled" && paid(o) && currentOffer(env,o) && !!env.UPSTREAM_API_KEY &&
+      opaque(body.capacity_ref) && positive(body.budget_micros) && body.budget_micros <= o.net_piastres*PIASTRE &&
+      Number.isSafeInteger(body.valid_until) && body.valid_until > t && body.valid_until <= t+7*86400 &&
+      o.activation_deadline > t) {
+    sql="state='provisioning', capacity_ref=?, capacity_at=?, budget_micros=?, valid_until=?";
+    args=[body.capacity_ref,t,body.budget_micros,body.valid_until];
+  } else if (body.action === "activate" && o.state === "provisioning" && paid(o) && currentOffer(env,o) && !!env.UPSTREAM_API_KEY &&
+      o.activation_deadline > t && o.valid_until > t && o.budget_micros > o.exposed_micros) {
+    const ready = await s(db,`SELECT 1 AS ok FROM provider_health h JOIN provider_funding f ON f.provider='compatible'
+      WHERE h.route=? AND h.healthy=1 AND h.checked_at >= ? AND h.checked_at <= ? AND f.confirmed_until > ?`,
+      o.route_key,Math.max(t-420,o.capacity_at),t,t).first();
+    if (!ready) throw fail(409,"provider_not_ready","A fresh funded inference probe is required.");
+    sql="state='active'"; args=[];
+  } else if (body.action === "suspend" && o.state === "active") {
+    sql="state='suspended'"; args=[];
+  } else if (body.action === "map_identity" && !o.commercial_tenant_id && opaque(body.commercial_tenant_id)) {
+    // Operator must independently verify ownership with the shared control plane. Never match by email.
+    sql="commercial_tenant_id=?"; args=[body.commercial_tenant_id];
+  } else throw fail(409,"offer_transition","Missing evidence or invalid lifecycle transition.");
+  const changed = await s(db,`UPDATE launch_offer SET ${sql}, revision=revision+1 WHERE id=? AND revision=? RETURNING id`,
+    ...args,o.id,o.revision).first();
+  if (!changed) throw fail(409,"offer_changed","Refresh the offer.");
+  return json({offer:customerOffer(await offerRow(env))});
+}
+
+export async function reserveProbe(env, model, routeKey, ceiling) {
+  const o = await offerRow(env);
+  if (!currentOffer(env,o) || !paid(o) || !["provisioning","active"].includes(o.state) ||
+      o.route_key !== routeKey || o.model_id !== model.id || o.valid_until <= now() ||
+      (o.state === "provisioning" && o.activation_deadline <= now())) return false;
+  return !!await s(env.DB,`UPDATE launch_offer SET exposed_micros=exposed_micros+?
+    WHERE id=? AND revision=? AND budget_micros-exposed_micros>=? AND valid_until>?
+    AND EXISTS (SELECT 1 FROM credit_topups p WHERE p.launch_offer_id=launch_offer.id AND p.state='paid'
+      AND p.return_from_refund=0 AND NOT EXISTS (SELECT 1 FROM credit_refunds r WHERE r.topup_id=p.id
+        AND r.state IN ('submitting','review','succeeded'))) RETURNING id`,ceiling,o.id,o.revision,ceiling,now()).first();
+}
