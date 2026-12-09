@@ -58,16 +58,21 @@ export async function walletAdmin({env,request},action) {
     if (body.confirm_refunded!==true || !ref(body.refund_reference) ||
       body.amount_piastres!==p.piastres || !["refund_requested","cancelled","accepted","settled","provisioning"].includes(o.state))
       throw fail(400,"refund_mismatch","Match a full wallet refund before recording it.");
-    if (p.state==="refunded") return json({offer:customerOffer(o)});
-    const changed=await s(db,`UPDATE credit_topups SET state='refunded',return_from_refund=piastres
+    if (p.state==="refunded") {
+      if (p.manual_refund_reference !== body.refund_reference) throw fail(409,"refund_reference_conflict","Refund was recorded with different evidence; reconcile manually.");
+      return json({offer:customerOffer(o)});
+    }
+    if (body.refund_reference === p.provider_payment) throw fail(400,"refund_mismatch","Use the separate outgoing refund transaction reference.");
+    const changed=await s(db,`UPDATE credit_topups SET state='refunded',return_from_refund=piastres,manual_refund_reference=?,manual_refunded_at=?
       WHERE id=? AND state='paid' AND return_from_refund=0
       AND EXISTS (SELECT 1 FROM launch_offer WHERE id=? AND revision=? AND state<>'active')
       AND EXISTS (SELECT 1 FROM credit_wallets WHERE tenant_id=? AND balance-reserved>=?)
       AND NOT EXISTS (SELECT 1 FROM inference_reservations WHERE launch_offer_id=? AND state IN ('held','settled'))
-      RETURNING id`,p.id,o.id,o.revision,o.tenant_id,p.piastres*10000,o.id).first();
+      RETURNING id`,body.refund_reference,now(),p.id,o.id,o.revision,o.tenant_id,p.piastres*10000,o.id).first().catch(error=>{
+      if(String(error).includes("UNIQUE constraint failed: credit_topups.manual_refund_reference")) throw fail(409,"refund_reference_conflict","Refund reference already recorded.");
+      throw error;
+    });
     if(!changed) throw fail(409,"refund_review","Refund needs manual reconciliation.");
-    await s(db,"INSERT INTO audit_log (actor,action,detail) VALUES ('admin','wallet.refund.recorded',?)",
-      JSON.stringify({offer_id:o.id,refund_reference:body.refund_reference})).run();
     return json({offer:customerOffer(await offerRow(env))});
   }
   throw fail(404,"not_found","Unknown wallet action.");

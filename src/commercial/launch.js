@@ -46,7 +46,7 @@ export function customerOffer(o, timestamp = now()) {
   else if (o.payment_state === "partially_refunded" || o.payment_state === "review" || o.refund_hold) state = "under_review";
   return { id:o.id, model_id:o.model_id, amount_piastres:o.amount_piastres, state,
     revision:o.revision, activation_deadline:new Date(o.activation_deadline*1000).toISOString(),
-    terms:"Payment does not activate service. Capacity is provisioned only after funds settle. If activation fails or is cancelled before use, request a full refund through support. No unlimited usage.",
+    terms:"Payment does not activate service. Capacity is provisioned only after funds settle. If activation fails or is cancelled before use, request a full refund through support. No unlimited usage. Single pilot only, funded capacity expires within seven days of provisioning; no automatic renewal. Unused credits after expiry require manual reconciliation and any applicable refund.",
     valid_until:o.valid_until ? new Date(o.valid_until*1000).toISOString() : null };
 }
 export async function liveOfferReady(env, tenantId) {
