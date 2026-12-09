@@ -44,7 +44,7 @@ test("manual wallet lifecycle uses one ledger, gates provisioning and records re
  assert.equal(await liveOfferReady(local,account.id),null);
  await exec({action:"settlement",id:o.id,revision:o.revision,settlement_ref:"wallet_statement",net_piastres:4900,transaction_id:"receipt_123"});
  o=await offerRow(local);
- await exec({action:"capacity",id:o.id,revision:o.revision,capacity_ref:"fixture_capacity",budget_micros:1000,valid_until:ts+3600});
+ await exec({action:"capacity",confirm_isolated_capacity:true,id:o.id,revision:o.revision,capacity_ref:"fixture_capacity",budget_micros:1000,valid_until:ts+3600});
  o=await offerRow(local);
  await assert.rejects(exec({action:"activate",id:o.id,revision:o.revision}),{status:409});
  await customerLaunch({env:local,request:req({id:o.id,revision:o.revision}),account},"cancel");

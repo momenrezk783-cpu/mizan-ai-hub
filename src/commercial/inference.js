@@ -200,7 +200,7 @@ export async function complete({ env, auth, request, requestId, legacy }) {
   if (liveLaunch(env) && !launch) throw fail(403, "service_not_ready", "Your account is awaiting verified activation.");
   const period = currentPeriod();
   const hold = await s(db, `INSERT INTO inference_reservations
-    (id, tenant_id, api_key_id, period, model, ceiling, expires_at, launch_offer_id)
+    (id, tenant_id, api_key_id, period, model, ceiling, expires_at, cycle_offer_id)
     SELECT ?, w.tenant_id, ?, ?, ?, ?, ?, ? FROM credit_wallets w
     JOIN tenants t ON t.id = w.tenant_id JOIN api_keys k ON k.tenant_id = w.tenant_id AND k.id = ?
     WHERE w.tenant_id = ? AND t.status = 'active' AND k.revoked_at IS NULL

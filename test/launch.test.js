@@ -29,13 +29,13 @@ test("SQL enforces exact funded pilot, atomic exposure and refund suspension", a
   await customerLaunch({env,request:req({id:o.id,revision:o.revision,accept_terms:true}),account:{id:"tenant_a"}},"accept");
   o=await offerRow(env);
   await assert.rejects(exec({action:"settlement",id:o.id,revision:o.revision,settlement_ref:"payout",net_piastres:4500,transaction_id:"tx"}),{status:409});
-  await db.prepare("INSERT INTO credit_topups(id,tenant_id,idem_key,provider,mode,piastres,state,provider_order,provider_payment,launch_offer_id) VALUES ('top_test','tenant_a','idem','paymob','live',4900,'pending','order','tx',?)").bind(o.id).run();
+  await db.prepare("INSERT INTO credit_topups(id,tenant_id,idem_key,provider,mode,piastres,state,provider_order,provider_payment,cycle_offer_id) VALUES ('top_test','tenant_a','idem','paymob','live',4900,'pending','order','tx',?)").bind(o.id).run();
   await db.prepare("UPDATE credit_topups SET state='paid' WHERE id='top_test'").run();
   await exec({action:"settlement",id:o.id,revision:o.revision,settlement_ref:"payout",net_piastres:4500,transaction_id:"tx"});
   o=await offerRow(env);
   assert.equal(await liveOfferReady(env,"tenant_a"),null);
   env.UPSTREAM_API_KEY="test-only-not-called";
-  await exec({action:"capacity",id:o.id,revision:o.revision,capacity_ref:"provider_receipt",budget_micros:1000,valid_until:ts+3600});
+  await exec({action:"capacity",confirm_isolated_capacity:true,id:o.id,revision:o.revision,capacity_ref:"provider_receipt",budget_micros:1000,valid_until:ts+3600});
   o=await offerRow(env);
   await assert.rejects(exec({action:"activate",id:o.id,revision:o.revision}),{status:409});
   assert.equal(await reserveProbe(env,m,o.route_key,100),true);
@@ -44,7 +44,7 @@ test("SQL enforces exact funded pilot, atomic exposure and refund suspension", a
   await exec({action:"activate",id:o.id,revision:o.revision});
   assert.ok(await liveOfferReady(env,"tenant_a"));
   assert.equal(await liveOfferReady(env,"tenant_b"),null);
-  const insert=(id,tenant,ceiling)=>db.prepare("INSERT INTO inference_reservations(id,tenant_id,api_key_id,period,model,ceiling,expires_at,launch_offer_id) VALUES (?,?,?,'2026-12','mizan-text',?,unixepoch()+120,?)").bind(id,tenant,"key_"+tenant,ceiling,o.id).run();
+  const insert=(id,tenant,ceiling)=>db.prepare("INSERT INTO inference_reservations(id,tenant_id,api_key_id,period,model,ceiling,expires_at,cycle_offer_id) VALUES (?,?,?,'2026-12','mizan-text',?,unixepoch()+120,?)").bind(id,tenant,"key_"+tenant,ceiling,o.id).run();
   await assert.rejects(insert("foreign","tenant_b",1));
   const burst=await Promise.allSettled([insert("one","tenant_a",600),insert("two","tenant_a",600)]);
   assert.equal(burst.filter(x=>x.status==="fulfilled").length,1);

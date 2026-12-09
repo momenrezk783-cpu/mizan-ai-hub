@@ -25,10 +25,10 @@ export async function reportWallet({env,request,account}) {
   }
   if (!walletInstructions(env,o)) throw fail(409,"offer_unavailable","No payable wallet offer.");
   const inserted=await s(env.DB,`INSERT OR IGNORE INTO credit_topups
-    (id,tenant_id,idem_key,provider,mode,piastres,state,provider_order,launch_offer_id)
+    (id,tenant_id,idem_key,provider,mode,piastres,state,provider_order,cycle_offer_id)
     SELECT ?,tenant_id,id,'manual-wallet','live',amount_piastres,'pending',?,id
-    FROM launch_offer WHERE id=? AND tenant_id=? AND state='accepted' AND activation_deadline>?
-    AND revision=? RETURNING id`,id("top_"),body.reference,o.id,account.id,now(),o.revision).first();
+    FROM launch_cycle WHERE id=? AND tenant_id=? AND state='accepted' AND activation_deadline>?
+    AND closed_at IS NULL AND revision=? RETURNING id`,id("top_"),body.reference,o.id,account.id,now(),o.revision).first();
   if (!inserted) throw fail(409,"report_conflict","Report already exists or offer changed.");
   return json({received:true,state:"pending"},{status:202});
 }
@@ -47,7 +47,7 @@ export async function walletAdmin({env,request},action) {
     if (p.state!=="pending") throw fail(409,"receipt_state","Payment is not pending.");
     const result=await s(db,`UPDATE credit_topups SET state='paid',provider_payment=?,paid_at=?
       WHERE id=? AND provider='manual-wallet' AND state='pending' AND provider_order=?
-      AND EXISTS (SELECT 1 FROM launch_offer WHERE id=? AND revision=?)
+      AND EXISTS (SELECT 1 FROM launch_cycle WHERE closed_at IS NULL AND id=? AND revision=?)
       RETURNING id`,body.transaction_id,now(),p.id,body.transaction_id,o.id,o.revision).first();
     if(!result) throw fail(409,"receipt_conflict","Refresh payment status.");
     // The existing paid trigger credits the wallet and queues receipt/invoice exactly once.
@@ -65,9 +65,9 @@ export async function walletAdmin({env,request},action) {
     if (body.refund_reference === p.provider_payment) throw fail(400,"refund_mismatch","Use the separate outgoing refund transaction reference.");
     const changed=await s(db,`UPDATE credit_topups SET state='refunded',return_from_refund=piastres,manual_refund_reference=?,manual_refunded_at=?
       WHERE id=? AND state='paid' AND return_from_refund=0
-      AND EXISTS (SELECT 1 FROM launch_offer WHERE id=? AND revision=? AND state<>'active')
+      AND EXISTS (SELECT 1 FROM launch_cycle WHERE closed_at IS NULL AND id=? AND revision=? AND state<>'active')
       AND EXISTS (SELECT 1 FROM credit_wallets WHERE tenant_id=? AND balance-reserved>=?)
-      AND NOT EXISTS (SELECT 1 FROM inference_reservations WHERE launch_offer_id=? AND state IN ('held','settled'))
+      AND NOT EXISTS (SELECT 1 FROM inference_reservations WHERE cycle_offer_id=? AND state IN ('held','settled'))
       RETURNING id`,body.refund_reference,now(),p.id,o.id,o.revision,o.tenant_id,p.piastres*10000,o.id).first().catch(error=>{
       if(String(error).includes("UNIQUE constraint failed: credit_topups.manual_refund_reference")) throw fail(409,"refund_reference_conflict","Refund reference already recorded.");
       throw error;
