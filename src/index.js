@@ -26,6 +26,7 @@ import { issueKey, maskKey } from "./lib/keys.js";
 import { monthlyChargeCents, formatUsd, overageUnits } from "./lib/money.js";
 import * as store from "./lib/store.js";
 import { commercialPage } from "./web/commercial.js";
+import { operatorPage } from "./web/operator.js";
 import { commercialStatus, dispatchCommercial, managed, reconcile } from "./commercial/routes.js";
 import { probe } from "./commercial/inference.js";
 import { bodyJson, fixture } from "./commercial/shared.js";
@@ -563,6 +564,7 @@ async function dispatch(request, env, execCtx, url, requestId) {
   const segments = url.pathname.split("/").filter((segment) => segment.length > 0);
 
   if (managed(env)) {
+    if (request.method === "GET" && segments.join("/") === "admin/commercial") return html(operatorPage());
     if (request.method === "GET" && (
       (segments.length === 0 && wantsHtml(request)) ||
       (segments.length === 1 && ["account", "docs", "console"].includes(segments[0]))

@@ -54,14 +54,14 @@ export async function createTopup({ env, request, account, url }) {
   const allowed = await topupOptions(env, undefined, account.id);
   if (!allowed.includes(provider)) throw fail(503, "checkout_unavailable", "Checkout is unavailable. You can register for early access.");
   const billing = billingData(body, provider);
-  const topup = await s(db, `INSERT INTO credit_topups (id, tenant_id, idem_key, provider, mode, piastres, checked_at, launch_offer_id)
+  const topup = await s(db, `INSERT INTO credit_topups (id, tenant_id, idem_key, provider, mode, piastres, checked_at, cycle_offer_id)
     SELECT ?, ?, ?, ?, ?, ?, ?, ?
-    WHERE (? IS NULL OR EXISTS (SELECT 1 FROM launch_offer o WHERE o.id=? AND o.state='accepted' AND o.activation_deadline>unixepoch()))
+    WHERE (? IS NULL OR EXISTS (SELECT 1 FROM launch_cycle o WHERE o.id=? AND o.closed_at IS NULL AND o.state='accepted' AND o.activation_deadline>unixepoch()))
     AND (SELECT COUNT(*) FROM credit_topups WHERE tenant_id = ? AND state IN ('creating','pending')
            AND created_at > ?) < 4
     ON CONFLICT (tenant_id, idem_key) DO NOTHING RETURNING *`,
   id("top_"), account.id, key, provider, mode, amount, now(), offer?.id ?? null, offer?.id ?? null, offer?.id ?? null, account.id, now() - 86400).first().catch(error => {
-    if (String(error).includes("UNIQUE constraint failed: credit_topups.launch_offer_id")) throw fail(409,"offer_already_used","An order already exists for this offer.");
+    if (String(error).includes("UNIQUE constraint failed: credit_topups.cycle_offer_id")) throw fail(409,"offer_already_used","An order already exists for this offer.");
     throw error;
   });
   if (!topup) {
