@@ -19,15 +19,15 @@ export function commercialPage({ page, ar, baseUrl }) {
 <main>
 <div class="hero"><div class="wrap">
   <h1>${l("Managed AI API for Egypt", "واجهة ذكاء اصطناعي مُدارة لمصر")}</h1>
-  <p class="lead">${l("Pay in Egyptian pounds for the tokens you use. Start with EGP 25 and set a monthly spending limit.",
-    "ادفع بالجنيه المصري حسب استخدامك. اشحن رصيدك ابتداءً من ٢٥ جنيهًا وحدّد سقفًا شهريًا للإنفاق.")}</p>
+  <p class="lead">${l("Request a prepaid pilot offer in Egyptian pounds. Service begins only after payment settles and funded capacity is verified.",
+    "اطلب عرضًا تجريبيًا مدفوعًا بالجنيه المصري. تبدأ الخدمة بعد تسوية الدفع والتحقق من السعة المموّلة.")}</p>
   <p id="status">${l("Checking service status…", "جارٍ التحقق من حالة الخدمة…")}</p>
   <div class="cta"><a class="btn primary" href="${accountUrl}">${l("Customer account", "حساب العميل")}</a>
   <a class="btn" href="#early">${l("Register for early access", "سجّل للوصول المبكر")}</a></div>
 </div></div>
 <section id="pricing"><div class="wrap">
   <h2>${l("Prepaid credits", "الرصيد المدفوع مقدمًا")}</h2>
-  <div class="grid">${packages.map((p) => p / 100).map((n) => `<div class="card"><h3>EGP ${n}</h3></div>`).join("")}</div>
+  <p>${l("Pilot pricing is confirmed in a customer-specific offer. No payment is due during early access.", "يتم تأكيد السعر في عرض خاص بالعميل. التسجيل المبكر لا يتطلب دفعًا.")}</p>
   <h3>${l("Model prices per million tokens", "أسعار النماذج لكل مليون رمز")}</h3><ul id="models"></ul>
 </div></section>
 <section id="early"><div class="wrap">
@@ -59,7 +59,7 @@ curl ${esc(baseUrl)}/v1/chat/completions \\
   -d '{"model":"MODEL_ID","messages":[{"role":"user","content":"Hello"}],"max_tokens":128}'</pre>
 <p>${l("Use the /v1 base URL with clients that support OpenAI-style text chat. The original /v1/ai/chat/completions path is also accepted. Available chat requests return a single text choice without streaming.",
   "استخدم عنوان /v1 الأساسي مع تطبيقات الدردشة النصية المتوافقة مع OpenAI. يعمل المسار الأصلي /v1/ai/chat/completions أيضًا. تُرجع الدردشة إجابة نصية واحدة دون بث.")}</p>
-<p>${l("402 means a credit or spending limit was reached. 429 means the request rate was exceeded. Failed inference does not use customer credit.",
+<h2>Python</h2><pre>import os\nfrom openai import OpenAI\nclient = OpenAI(base_url="${esc(baseUrl)}/v1", api_key=os.environ["MIZAN_API_KEY"])\nprint(client.chat.completions.create(model="MODEL_ID", messages=[{"role":"user","content":"Hello"}], max_tokens=128).choices[0].message.content)</pre>\n<h2>JavaScript</h2><pre>import OpenAI from "openai";\nconst client = new OpenAI({baseURL:"${esc(baseUrl)}/v1",apiKey:process.env.MIZAN_API_KEY});\nconst r = await client.chat.completions.create({model:"MODEL_ID",messages:[{role:"user",content:"Hello"}],max_tokens:128});\nconsole.log(r.choices[0].message.content);</pre>\n<p>${l("402 means a credit or spending limit was reached. 429 means the request rate was exceeded. Failed inference does not use customer credit.",
   "يشير 402 إلى بلوغ حد الرصيد أو الإنفاق، ويشير 429 إلى تجاوز معدل الطلبات. لا تُخصم رسوم عند فشل النموذج.")}</p>
 <a href="${accountUrl}">${l("Open your account", "افتح حسابك")}</a></main>`;
 
@@ -75,7 +75,7 @@ curl ${esc(baseUrl)}/v1/chat/completions \\
   </form>
   <button class="btn primary" id="verify" hidden>${l("Verify and sign in", "أكّد البريد وسجّل الدخول")}</button>
   <div id="dashboard" hidden>
-    <p id="identity"></p><p id="wallet"></p>
+    <p id="identity"></p><p id="wallet"></p><div id="launch-offer" hidden><h2>${l("Pilot offer and activation", "العرض التجريبي والتفعيل")}</h2><p id="launch-detail"></p><button class="btn" id="launch-accept" hidden>${l("Accept offer and terms", "قبول العرض والشروط")}</button> <button class="btn" id="launch-cancel" hidden>${l("Cancel / request refund", "إلغاء / طلب استرداد")}</button></div>
     <form class="stack" id="limit">${formLabel(l("Monthly spending limit in EGP", "سقف الإنفاق الشهري بالجنيه"), amount)}
     ${button(l("Save limit", "احفظ الحد"))}</form>
     <button class="btn" id="logout">${l("Sign out", "سجّل الخروج")}</button>
@@ -257,6 +257,9 @@ document.querySelectorAll(".package").forEach((button) => button.addEventListene
   by("topup").elements.amount.value = button.value;
 }));
 let checkout;
+let offer;
+action("launch-accept", async () => { await api("/v1/account/launch/accept","POST",{id:offer.id,revision:offer.revision,accept_terms:true}); await refresh(); });
+action("launch-cancel", async () => { await api("/v1/account/launch/cancel","POST",{id:offer.id,revision:offer.revision}); await refresh(); });
 attach("topup", async (data) => {
   const payload = { ...data, piastres: piastres(data.amount) };
   const serialized = JSON.stringify(payload);
@@ -287,6 +290,18 @@ async function refresh() {
   const provider = by("topup").elements.provider;
   provider.replaceChildren(...data.processors.map((name) => new Option(name, name)));
   by("topup").hidden = data.processors.length === 0;
+  offer = data.launch_offer;
+  by("launch-offer").hidden = !offer;
+  if (offer) {
+    const states = locale === "ar" ? {offered:"عرض",payment_pending:"بانتظار الدفع",verified_payment:"تم التحقق من الدفع",capacity_pending:"بانتظار السعة",provider_activation:"جارٍ تفعيل المزوّد",service_ready:"الخدمة جاهزة",refund_requested:"طلب استرداد",cancelled:"ملغى",expired:"منتهي",suspended:"موقوف",refunded:"تم الاسترداد",under_review:"قيد المراجعة"} : {};
+    const terms = locale === "ar" ? "الدفع لا يفعّل الخدمة. يتم توفير السعة بعد تسوية الأموال. عند فشل التفعيل أو إلغائه قبل الاستخدام، اطلب استردادًا كاملًا من الدعم. الاستخدام محدود." : offer.terms;
+    by("launch-detail").textContent = (states[offer.state] || offer.state.replaceAll("_"," ")) + " · " + egp(offer.amount_piastres/100) + " · " + new Date(offer.activation_deadline).toLocaleString() + " · " + terms;
+    by("launch-accept").hidden = offer.state !== "offered";
+    by("launch-cancel").hidden = !["offered","payment_pending","verified_payment","capacity_pending","provider_activation"].includes(offer.state);
+    by("topup").elements.amount.value = (offer.amount_piastres/100).toString();
+    by("topup").elements.amount.readOnly = true;
+    document.querySelectorAll(".package").forEach(button=>button.hidden=true);
+  }
   billingToggle();
   by("fixture-confirm").hidden = data.mode !== "fixture" ||
     !data.topups.some((entry) => entry.id === fixtureId && entry.state === "pending");

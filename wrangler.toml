@@ -33,6 +33,7 @@ ENVIRONMENT = "production"
 COMMERCIAL_MODE = "early-access"
 INFERENCE_ENABLED = "false"
 PAYMENT_SALES_ENABLED = "false"
+PREORDER_MERCHANT_VERIFIED = "false"
 DEFAULT_AI_MODEL = "@cf/meta/llama-3.1-8b-instruct"
 # Comma-separated origins allowed to call the public catalog. "*" during development only.
 ALLOWED_ORIGINS = "*"

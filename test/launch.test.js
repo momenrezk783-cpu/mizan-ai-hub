@@ -1,0 +1,9 @@
+
+import test from "node:test";
+import assert from "node:assert/strict";
+import { customerOffer, paid, singleCatalog } from "../src/commercial/launch.js";
+const t=2000000000;
+const row={id:"offer_1",model_id:"mizan-text",amount_piastres:4900,state:"accepted",revision:2,activation_deadline:t+100,valid_until:t+200,budget_micros:100,exposed_micros:0,payment_state:"paid",provider_payment:"tx",return_from_refund:0,refund_hold:0};
+test("verified payment is not service activation",()=>{assert.equal(customerOffer(row,t).state,"verified_payment");assert.equal(customerOffer({...row,state:"settled"},t).state,"capacity_pending");assert.equal(customerOffer({...row,state:"provisioning"},t).state,"provider_activation");});
+test("active requires unrefunded payment and remaining nonexpired capacity",()=>{const active={...row,state:"active"};assert.equal(customerOffer(active,t).state,"service_ready");assert.equal(customerOffer({...active,exposed_micros:100},t).state,"suspended");assert.equal(customerOffer({...active,valid_until:t},t).state,"suspended");assert.equal(paid({...active,refund_hold:1}),false);assert.equal(customerOffer({...active,payment_state:"refunded"},t).state,"refunded");});
+test("catalog permits one bounded compatible route only",()=>{const m={id:"mizan-text",input:22000000,output:45000000,inputLimit:8192,outputLimit:512,routes:[{provider:"compatible",model:"upstream"}]};const env={UPSTREAM_URL:"https://example.com/v1/chat/completions",UPSTREAM_API_KEY:"fixture",MODEL_CATALOG:JSON.stringify([m])};assert.ok(singleCatalog(env));assert.equal(singleCatalog({...env,MODEL_CATALOG:JSON.stringify([m,m])}),null);assert.equal(singleCatalog({...env,UPSTREAM_URL:"http://example.com"}),null);assert.equal(singleCatalog({...env,MODEL_CATALOG:JSON.stringify([{...m,routes:[...m.routes,...m.routes]}])}),null);});
