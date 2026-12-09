@@ -125,7 +125,7 @@ export async function probe(env) {
     for (const route of model.routes) {
       let healthy = false;
       if (adapter(env, route.provider) && (route.provider === "fixture" || funded.has(route.provider))) {
-        const probeCeiling = cost(model, 256, 8);
+        const probeCeiling = cost(model, model.inputLimit, 8);
         if (liveLaunch(env) && !(await reserveProbe(env, model, routeKey(model.id, route), probeCeiling))) {
           await health(env, routeKey(model.id, route), false, timestamp);
           continue;

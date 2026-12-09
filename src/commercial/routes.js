@@ -68,6 +68,7 @@ async function dashboard(env, account) {
     status.processors = await topupOptions(env, status.models, account.id);
     status.checkout = status.processors.length ? "available" : "unavailable";
     if (!(await liveOfferReady(env,account.id))) status.inference = "unavailable";
+    if (launch?.state === "service_ready" && status.inference !== "available") launch.state = "suspended";
   }
   const available = wallet.balance - wallet.reserved;
   const activation = attention ? "under_review" : status.inference !== "available" ? "awaiting_provider" :

@@ -167,7 +167,7 @@ test("early-access mode reports unavailable services and captures a bilingual le
   assert.doesNotThrow(() => new Function(script));
 });
 
-test("funding and a real adapter call gate routing, and fallback settles exactly once", async (t) => {
+test("funding and a real adapter call gate routing, with no potentially billed fallback", async (t) => {
   const preview = await previewRuntime();
   t.after(() => preview.runtime.dispose());
   const local = client(preview);
@@ -216,16 +216,17 @@ test("funding and a real adapter call gate routing, and fallback settles exactly
     sandbox.db.prepare("INSERT INTO api_keys (id, tenant_id, prefix, secret_hash, mode) VALUES (?, ?, ?, ?, 'test')")
       .bind(keyRow.id, account.id, keyRow.prefix, keyRow.secret_hash),
   ]);
-  failPrimary = true;
   const chat = () => worker.fetch(request("/v1/chat/completions", {
     method: "POST", headers: { authorization: "Bearer " + key, "content-type": "application/json" },
     body: JSON.stringify({ model: "routed", messages: [{ role: "user", content: "Hello" }] }),
   }), env, {});
   const response = await chat();
   assert.equal(response.status, 200, await response.text());
-  assert.deepEqual(calls.slice(-2), ["primary", "fallback"]);
-  failFallback = true;
+  assert.equal(calls.at(-1), "primary");
+  failPrimary = true;
+  const beforeFailure = calls.length;
   assert.equal((await chat()).status, 502);
+  assert.deepEqual(calls.slice(beforeFailure), ["primary"]);
   const balance = await sandbox.db.prepare("SELECT balance, reserved FROM credit_wallets WHERE tenant_id = ?").bind(account.id).first();
   assert.equal(balance.balance, 25_000_000 - 40);
   assert.equal(balance.reserved, 0);

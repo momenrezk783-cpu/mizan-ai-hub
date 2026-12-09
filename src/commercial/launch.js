@@ -14,7 +14,7 @@ export function singleCatalog(env) {
       m.input > 1e9 || m.output > 1e9 || !positive(m.inputLimit) || m.inputLimit > 64000 ||
       !positive(m.outputLimit) || m.outputLimit > 8192 || m.routes?.length !== 1 ||
       m.routes[0]?.provider !== "compatible" || typeof m.routes[0].model !== "string" ||
-      !m.routes[0].model || !env.UPSTREAM_URL || !env.UPSTREAM_API_KEY) return null;
+      !m.routes[0].model || !env.UPSTREAM_URL) return null;
   try { const u = new URL(env.UPSTREAM_URL); if (u.protocol !== "https:" || u.username || u.password) return null; }
   catch { return null; }
   return { model: m, routeKey: JSON.stringify([m.id, "compatible", m.routes[0].model]) };
@@ -29,7 +29,7 @@ export async function offerRow(env, tenantId) {
 }
 
 export function currentOffer(env, o) {
-  return !!o && o.catalog === env.MODEL_CATALOG && !!singleCatalog(env);
+  return !!o && o.catalog === env.MODEL_CATALOG && o.upstream_url === env.UPSTREAM_URL && !!singleCatalog(env);
 }
 export function paid(o) {
   return o?.payment_state === "paid" && !!o.provider_payment && o.return_from_refund === 0 && !o.refund_hold;
@@ -39,7 +39,7 @@ export function customerOffer(o, timestamp = now()) {
   let state = o.state;
   if (["offered","accepted"].includes(state) && timestamp >= o.activation_deadline) state = paid(o) ? "refund_requested" : "expired";
   else if (state === "accepted") state = paid(o) ? "verified_payment" : "payment_pending";
-  else if (state === "settled") state = "capacity_pending";
+  else if (state === "settled") state = timestamp >= o.activation_deadline ? "refund_requested" : "capacity_pending";
   else if (state === "provisioning") state = timestamp >= o.activation_deadline ? "refund_requested" : "provider_activation";
   else if (state === "active") state = paid(o) && o.valid_until > timestamp && o.budget_micros > o.exposed_micros ? "service_ready" : "suspended";
   if (o.payment_state === "refunded") state = "refunded";
@@ -52,14 +52,14 @@ export function customerOffer(o, timestamp = now()) {
 export async function liveOfferReady(env, tenantId) {
   if (!liveLaunch(env)) return null;
   const o = await offerRow(env, tenantId);
-  return currentOffer(env,o) && paid(o) && o.state === "active" && o.valid_until > now() &&
+  return currentOffer(env,o) && !!env.UPSTREAM_API_KEY && paid(o) && o.state === "active" && o.valid_until > now() &&
     o.budget_micros > o.exposed_micros ? o : null;
 }
-export async function preorderAllowed(env, tenantId, amount) {
+export async function preorderAllowed(env, tenantId, amount, allowExisting = false) {
   if (!liveLaunch(env) || env.PREORDER_MERCHANT_VERIFIED !== "true") return null;
   const o = await offerRow(env, tenantId);
   return currentOffer(env,o) && o.state === "accepted" && o.activation_deadline > now() &&
-    !o.payment_id && (amount === undefined || o.amount_piastres === amount) ? o : null;
+    (!o.payment_id || (allowExisting && ["creating","pending"].includes(o.payment_state))) && (amount === undefined || o.amount_piastres === amount) ? o : null;
 }
 
 export async function customerLaunch({env, request, account}, action) {
@@ -90,9 +90,9 @@ export async function adminLaunch({env, request}) {
         !Number.isSafeInteger(body.activation_deadline) || body.activation_deadline < t+3600 ||
         body.activation_deadline > t+14*86400) throw fail(400,"invalid_offer","Configure one compatible model and a bounded offer with an activation deadline.");
     const inserted = await s(db,`INSERT OR IGNORE INTO launch_offer
-      (singleton,id,tenant_id,catalog,model_id,route_key,amount_piastres,activation_deadline,state)
-      SELECT 1,?,tenant_id,?,?,?,?,?,'offered' FROM commercial_accounts WHERE tenant_id = ? RETURNING id`,
-      id("offer_"),env.MODEL_CATALOG,catalog.model.id,catalog.routeKey,body.amount_piastres,body.activation_deadline,body.tenant_id).first();
+      (singleton,id,tenant_id,catalog,upstream_url,model_id,route_key,amount_piastres,activation_deadline,state)
+      SELECT 1,?,tenant_id,?,?,?,?,?,?,'offered' FROM commercial_accounts WHERE tenant_id = ? RETURNING id`,
+      id("offer_"),env.MODEL_CATALOG,env.UPSTREAM_URL,catalog.model.id,catalog.routeKey,body.amount_piastres,body.activation_deadline,body.tenant_id).first();
     if (!inserted) throw fail(409,"pilot_exists","Only one verified pilot customer is supported.");
     return json({offer:customerOffer(await offerRow(env,body.tenant_id))},{status:201});
   }
@@ -103,17 +103,17 @@ export async function adminLaunch({env, request}) {
       opaque(body.settlement_ref) && positive(body.net_piastres) && body.net_piastres <= o.amount_piastres &&
       body.transaction_id === o.provider_payment && o.activation_deadline > t) {
     sql="state='settled', settlement_ref=?, net_piastres=?"; args=[body.settlement_ref,body.net_piastres];
-  } else if (body.action === "capacity" && o.state === "settled" && paid(o) && currentOffer(env,o) &&
+  } else if (body.action === "capacity" && o.state === "settled" && paid(o) && currentOffer(env,o) && !!env.UPSTREAM_API_KEY &&
       opaque(body.capacity_ref) && positive(body.budget_micros) && body.budget_micros <= o.net_piastres*PIASTRE &&
       Number.isSafeInteger(body.valid_until) && body.valid_until > t && body.valid_until <= t+7*86400 &&
       o.activation_deadline > t) {
-    sql="state='provisioning', capacity_ref=?, budget_micros=?, valid_until=?";
-    args=[body.capacity_ref,body.budget_micros,body.valid_until];
-  } else if (body.action === "activate" && o.state === "provisioning" && paid(o) && currentOffer(env,o) &&
+    sql="state='provisioning', capacity_ref=?, capacity_at=?, budget_micros=?, valid_until=?";
+    args=[body.capacity_ref,t,body.budget_micros,body.valid_until];
+  } else if (body.action === "activate" && o.state === "provisioning" && paid(o) && currentOffer(env,o) && !!env.UPSTREAM_API_KEY &&
       o.activation_deadline > t && o.valid_until > t && o.budget_micros > o.exposed_micros) {
     const ready = await s(db,`SELECT 1 AS ok FROM provider_health h JOIN provider_funding f ON f.provider='compatible'
       WHERE h.route=? AND h.healthy=1 AND h.checked_at >= ? AND h.checked_at <= ? AND f.confirmed_until > ?`,
-      o.route_key,t-420,t,t).first();
+      o.route_key,Math.max(t-420,o.capacity_at),t,t).first();
     if (!ready) throw fail(409,"provider_not_ready","A fresh funded inference probe is required.");
     sql="state='active'"; args=[];
   } else if (body.action === "suspend" && o.state === "active") {

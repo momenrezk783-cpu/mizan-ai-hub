@@ -10,7 +10,7 @@ export async function topupOptions(env, catalog, tenantId) {
   const health = catalog ?? await modelStatus(env);
   if (!mode) return [];
   if (mode === "live") {
-    if (!tenantId || !(await preorderAllowed(env, tenantId))) return [];
+    if (!tenantId || !(await preorderAllowed(env, tenantId, undefined, true))) return [];
   } else if (!health.some((model) => model.available)) return [];
   if (mode === "live" && (env.PAYMENT_SALES_ENABLED !== "true" || !zohoReady(env, "invoice"))) return [];
   if (mode !== "fixture" && (!commercialOrigin(env) || !zohoReady(env, "mail"))) return [];
@@ -40,6 +40,7 @@ export async function createTopup({ env, request, account, url }) {
   const mode = paymentMode(env);
   const current = await s(db, "SELECT * FROM credit_topups WHERE tenant_id = ? AND idem_key = ?", account.id, key).first();
   if (current) {
+    if (mode === "live" && ["creating","pending"].includes(current.state) && !(await preorderAllowed(env,account.id,amount,true))) throw fail(409,"offer_unavailable","The offer is no longer payable.");
     const response = existingCheckout(current, { amount, provider, mode });
     if (provider !== "xpay" || current.state !== "creating" || current.created_at < now() - 3600 ||
        !(await topupOptions(env)).includes(provider)) return response;
