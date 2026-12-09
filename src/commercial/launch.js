@@ -152,7 +152,8 @@ export async function adminLaunch({env, request}) {
   const changed = await s(db,`UPDATE launch_cycle SET ${sql}, revision=revision+1 WHERE closed_at IS NULL AND id=? AND revision=? RETURNING id`,
     ...args,o.id,o.revision).first().catch(error=>{
     if (/cycle_(not_terminal|payment_unreconciled|reconciliation_required)/.test(String(error))) throw fail(409,"closure_blocked","Reconcile payments, reservations and provider allocation before closing.");
-    if(String(error).includes("pool_capacity_unavailable")) throw fail(409,"pool_capacity_unavailable","Aggregate funded allocation exhausted.");
+    if(String(error).includes("pool_capacity_unavailable")) throw fail(409,"pool_capacity_unavailable","Aggregate funded allocation exhausted or another provider pool is in use.");
+    if(String(error).includes("canonical_identity_conflict")) throw fail(409,"canonical_identity_conflict","Canonical tenant identity conflicts with verified historical mapping.");
     if(String(error).includes("UNIQUE constraint failed: launch_cycle.key_hash")) throw fail(409,"capacity_key_reused","Use a new isolated provider key.");
     throw error;
   });

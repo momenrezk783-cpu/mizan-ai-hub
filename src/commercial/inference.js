@@ -1,7 +1,7 @@
 import { currentPeriod, fail, json } from "../lib/http.js";
 import { readMessages } from "../services/ai-api.js";
 import { bodyJson, external, fixture, now, rate, s } from "./shared.js";
-import { liveLaunch, liveOfferReady, reserveProbe } from "./launch.js";
+import { liveLaunch, liveOfferReady, reserveProbe, offerRow } from "./launch.js";
 import { isOpenRouter, openRouterPolicy, routingPayload, verifyOpenRouterKey } from "./openrouter.js";
 
 const HEALTH_AGE = 420;
@@ -134,7 +134,6 @@ export async function probe(env, target) {
   const timestamp = now();
   if(liveLaunch(env)) {
     if(!target?.tenant_id || !target?.id) return []; // Never automatically spend for every tenant.
-    const {offerRow}=await import("./launch.js");
     const o=await offerRow(env,target.tenant_id,target.id);
     const model=models(env).find(m=>m.id===o?.model_id), route=model?.routes.find(r=>routeKey(model.id,r)===o.route_key);
     if(!o || !route || !adapter(env,route.provider,model,route) || !(await reserveProbe(env,model,o.route_key,cost(model,model.inputLimit,8),o.tenant_id,o.id))) return [];
