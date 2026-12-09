@@ -215,6 +215,10 @@ export async function dispatchCommercial(ctx, keyHandlers) {
   }
   if (path.startsWith("/v1/admin/commercial/")) {
     requireAdmin(request, env);
+    if (endpoint === "GET /v1/admin/commercial/accounts") {
+      const {results}=await s(env.DB,"SELECT a.tenant_id,a.email FROM commercial_accounts a JOIN tenants t ON t.id=a.tenant_id WHERE t.status='active' ORDER BY a.tenant_id LIMIT 100").all();
+      return json({accounts:results},{headers:{"cache-control":"no-store"}});
+    }
     if (endpoint === "GET /v1/admin/commercial/launch") {
       const o=await offerRow(env);
       const wallet=o?.payment_provider==="manual-wallet" ? await s(env.DB,"SELECT provider_order AS reported_reference,state,piastres FROM credit_topups WHERE id=?",o.payment_id).first():null;

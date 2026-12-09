@@ -1,0 +1,13 @@
+# Operator lifecycle — successor to PR #5
+
+Open /admin/commercial in a managed environment. The static shell contains no data; existing admin bearer authentication protects each operation. The owner token remains in page memory, clears on lock/navigation, and is never embedded in HTML. Account lookup is limited to the first 100 active verified accounts. All confirmation actions record facts; no automatic money transfer. A funded inference probe can incur charges and requires separate operator confirmation.
+
+## Owner readiness (do not activate or fund during development)
+- Confirm Egyptian wallet issuer permits business payments, limits, fees, receipt and refund ability. Set MANUAL_WALLET_NUMBER securely as a Worker secret.
+- OpenRouter account and minimum top-up are owner-reported. Confirm actual FX, fee, eligible endpoint, commercial terms and bounded non-resetting key; see docs/10.
+- Confirm separate cash refund reserve or demonstrably refundable funding before accepting payment. Retain current cap until verified economics justify revision.
+- Verify login email delivery and actual provider access with authorization; never expose secrets.
+- Keep live flags off; no preview deployment or restoration of automatic Cloudflare builds.
+
+## Sequential pilot design (not implemented yet)
+Never delete or overwrite offers referenced by the credit ledger, inference or Glass Box. Migrate singleton to immutable historical offers with a single open pilot pointer/unique constraint; close only when no held reservations or unresolved refunds remain and credits/funding are reconciled. New offer requires independently bounded capacity or proven isolated remaining allocation. Preserve old references, canonical mappings, tenant isolation and audit history. Replenishment requires separate explicit policy and tests, not resetting exposure. Until implemented, one customer only. Current commit contains the console and tests, not new lifecycle functionality. Actual login delivery, funding and live inference remain unverified.
