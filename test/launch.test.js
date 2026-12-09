@@ -16,7 +16,7 @@ test("SQL enforces exact funded pilot, atomic exposure and refund suspension", a
   const m={id:"mizan-text",input:22000000,output:45000000,inputLimit:8192,outputLimit:512,routes:[{provider:"compatible",model:"upstream"}]};
   const env={DB:db,COMMERCIAL_MODE:"live",MODEL_CATALOG:JSON.stringify([m]),UPSTREAM_URL:"https://example.com/v1/chat/completions"};
   const req=body=>new Request("https://example.com/",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(body)});
-  const exec=async body=>adminLaunch({env,request:req(body)});
+  const exec=async body=>adminLaunch({env,request:req({tenant_id:"tenant_a",...body})});
   for(const id of ["tenant_a","tenant_b"]) {
     await db.prepare("INSERT INTO tenants (id,slug,name,email) VALUES (?,?,?,?)").bind(id,id,id,id+"@example.test").run();
     await db.prepare("INSERT INTO commercial_accounts VALUES (?,?, 'en', unixepoch())").bind(id+"@example.test",id).run();
@@ -24,23 +24,24 @@ test("SQL enforces exact funded pilot, atomic exposure and refund suspension", a
     await db.prepare("INSERT INTO api_keys (id,tenant_id,prefix,secret_hash,mode) VALUES (?,?,?,?,'live')").bind("key_"+id,id,id,"hash_"+id).run();
   }
   await exec({action:"offer",tenant_id:"tenant_a",amount_piastres:4900,activation_deadline:ts+7200});
-  let o=await offerRow(env);
+  let o=await offerRow(env,"tenant_a");
   await assert.rejects(customerLaunch({env,request:req({id:o.id,revision:o.revision,accept_terms:true}),account:{id:"tenant_b"}},"accept"),{status:404});
   await customerLaunch({env,request:req({id:o.id,revision:o.revision,accept_terms:true}),account:{id:"tenant_a"}},"accept");
-  o=await offerRow(env);
+  o=await offerRow(env,"tenant_a");
   await assert.rejects(exec({action:"settlement",id:o.id,revision:o.revision,settlement_ref:"payout",net_piastres:4500,transaction_id:"tx"}),{status:409});
   await db.prepare("INSERT INTO credit_topups(id,tenant_id,idem_key,provider,mode,piastres,state,provider_order,provider_payment,cycle_offer_id) VALUES ('top_test','tenant_a','idem','paymob','live',4900,'pending','order','tx',?)").bind(o.id).run();
   await db.prepare("UPDATE credit_topups SET state='paid' WHERE id='top_test'").run();
   await exec({action:"settlement",id:o.id,revision:o.revision,settlement_ref:"payout",net_piastres:4500,transaction_id:"tx"});
-  o=await offerRow(env);
+  o=await offerRow(env,"tenant_a");
   assert.equal(await liveOfferReady(env,"tenant_a"),null);
   env.UPSTREAM_API_KEY="test-only-not-called";
-  await exec({action:"capacity",confirm_isolated_capacity:true,id:o.id,revision:o.revision,capacity_ref:"provider_receipt",budget_micros:1000,valid_until:ts+3600});
-  o=await offerRow(env);
+  const pool=(await (await exec({action:"pool",confirm_funded:true,funding_ref:"funded_1",budget_micros:2000,valid_until:ts+7200})).json()).pool;
+  await exec({action:"capacity",pool_id:pool.id,confirm_isolated_capacity:true,id:o.id,revision:o.revision,capacity_ref:"provider_receipt",budget_micros:1000,valid_until:ts+3600});
+  o=await offerRow(env,"tenant_a");
   await assert.rejects(exec({action:"activate",id:o.id,revision:o.revision}),{status:409});
-  assert.equal(await reserveProbe(env,m,o.route_key,100),true);
+  assert.equal(await reserveProbe(env,m,o.route_key,100,"tenant_a",o.id),true);
   await db.prepare("INSERT INTO provider_funding VALUES ('compatible',unixepoch()+3600)").run();
-  await db.prepare("INSERT INTO provider_health VALUES (?,1,unixepoch())").bind(o.route_key).run();
+  await db.prepare("UPDATE launch_cycle SET probe_ok_at=unixepoch() WHERE id=?").bind(o.id).run();
   await exec({action:"activate",id:o.id,revision:o.revision});
   assert.ok(await liveOfferReady(env,"tenant_a"));
   assert.equal(await liveOfferReady(env,"tenant_b"),null);
@@ -48,7 +49,7 @@ test("SQL enforces exact funded pilot, atomic exposure and refund suspension", a
   await assert.rejects(insert("foreign","tenant_b",1));
   const burst=await Promise.allSettled([insert("one","tenant_a",600),insert("two","tenant_a",600)]);
   assert.equal(burst.filter(x=>x.status==="fulfilled").length,1);
-  o=await offerRow(env); assert.equal(o.exposed_micros,700);
+  o=await offerRow(env,"tenant_a"); assert.equal(o.exposed_micros,700);
   await db.prepare("UPDATE credit_topups SET state='refunded',return_from_refund=4900 WHERE id='top_test'").run();
   assert.equal(await liveOfferReady(env,"tenant_a"),null);
   await assert.rejects(insert("after_refund","tenant_a",1));

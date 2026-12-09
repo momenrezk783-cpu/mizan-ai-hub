@@ -34,8 +34,8 @@ export async function reportWallet({env,request,account}) {
 }
 export async function walletAdmin({env,request},action) {
   if (!liveLaunch(env)) throw fail(409,"launch_mode","Live pilot mode required.");
-  const body=await bodyJson(request,4096), o=await offerRow(env), db=env.DB;
-  if (!o || o.id!==body.id || o.revision!==body.revision || o.payment_provider!=="manual-wallet")
+  const body=await bodyJson(request,4096), o=await offerRow(env,body.tenant_id,body.id), db=env.DB;
+  if (!body.tenant_id || !o || o.id!==body.id || o.revision!==body.revision || o.payment_provider!=="manual-wallet")
     throw fail(409,"offer_changed","Refresh the wallet offer.");
   const p=await s(db,"SELECT * FROM credit_topups WHERE id=?",o.payment_id).first();
   if (action==="confirm") {
@@ -51,7 +51,7 @@ export async function walletAdmin({env,request},action) {
       RETURNING id`,body.transaction_id,now(),p.id,body.transaction_id,o.id,o.revision).first();
     if(!result) throw fail(409,"receipt_conflict","Refresh payment status.");
     // The existing paid trigger credits the wallet and queues receipt/invoice exactly once.
-    return json({offer:customerOffer(await offerRow(env))});
+    return json({offer:customerOffer(await offerRow(env,o.tenant_id,o.id))});
   }
   if (action==="refund") {
     // Records an independently completed manual refund; this endpoint never sends funds.
@@ -73,7 +73,7 @@ export async function walletAdmin({env,request},action) {
       throw error;
     });
     if(!changed) throw fail(409,"refund_review","Refund needs manual reconciliation.");
-    return json({offer:customerOffer(await offerRow(env))});
+    return json({offer:customerOffer(await offerRow(env,o.tenant_id,o.id))});
   }
   throw fail(404,"not_found","Unknown wallet action.");
 }

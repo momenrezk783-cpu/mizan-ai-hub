@@ -298,7 +298,7 @@ async function refresh() {
   by("launch-offer").hidden = !offer;
   if (offer) {
     const states = locale === "ar" ? {offered:"عرض",payment_pending:"بانتظار الدفع",verified_payment:"تم التحقق من الدفع",capacity_pending:"بانتظار السعة",provider_activation:"جارٍ تفعيل المزوّد",service_ready:"الخدمة جاهزة",refund_requested:"طلب استرداد",cancelled:"ملغى",expired:"منتهي",suspended:"موقوف",refunded:"تم الاسترداد",under_review:"قيد المراجعة"} : {};
-    const terms = locale === "ar" ? "الدفع لا يفعّل الخدمة. يتم توفير السعة بعد تسوية الأموال. عند فشل التفعيل أو إلغائه قبل الاستخدام، اطلب استردادًا كاملًا من الدعم. الاستخدام محدود. العرض تجريبي لعميل واحد، وتنتهي السعة خلال سبعة أيام من توفيرها دون تجديد تلقائي. تتم مراجعة الرصيد غير المستخدم وأي استرداد مستحق يدويًا." : offer.terms;
+    const terms = locale === "ar" ? "الدفع لا يفعّل الخدمة. يتم توفير السعة بعد تسوية الأموال. عند فشل التفعيل أو إلغائه قبل الاستخدام، اطلب استردادًا كاملًا من الدعم. الاستخدام محدود. لكل عميل دورة ممولة مستقلة، وتنتهي السعة خلال سبعة أيام من توفيرها دون تجديد تلقائي. تتم مراجعة الرصيد غير المستخدم وأي استرداد مستحق يدويًا." : offer.terms;
     by("launch-detail").textContent = (states[offer.state] || offer.state.replaceAll("_"," ")) + " · " + egp(offer.amount_piastres/100) + " · " + new Date(offer.activation_deadline).toLocaleString() + " · " + terms;
     by("launch-accept").hidden = offer.state !== "offered";
     by("launch-cancel").hidden = !["offered","payment_pending","verified_payment","capacity_pending","provider_activation"].includes(offer.state);

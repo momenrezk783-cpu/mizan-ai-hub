@@ -66,11 +66,15 @@ function models(env) {
 
 const routeKey = (id, route) => JSON.stringify([id, route.provider, route.model]);
 
-async function available(env) {
+async function available(env, tenantId) {
   const catalog = models(env);
-  if (!catalog.length || (!fixture(env) && (env.INFERENCE_ENABLED !== "true" || (!liveLaunch(env) && env.COMMERCIAL_MODE !== "sandbox") || (liveLaunch(env) && !(await liveOfferReady(env)))))) return catalog.map((model) => ({
+  if (!catalog.length || (!fixture(env) && (env.INFERENCE_ENABLED !== "true" || (!liveLaunch(env) && env.COMMERCIAL_MODE !== "sandbox") || (liveLaunch(env) && !(await liveOfferReady(env,tenantId)))))) return catalog.map((model) => ({
     ...model, ready: [],
   }));
+  if(liveLaunch(env)) {
+    const o=await liveOfferReady(env,tenantId);
+    return catalog.map(model=>({...model,ready:o && o.probe_ok_at>=now()-HEALTH_AGE && o.probe_ok_at<=now() && model.id===o.model_id ? model.routes.filter(route=>routeKey(model.id,route)===o.route_key && adapter(env,route.provider,model,route)) : []}));
+  }
   const { results } = await s(env.DB, `SELECT route FROM provider_health WHERE healthy = 1 AND checked_at > ?
     AND checked_at <= ?`, now() - HEALTH_AGE, now()).all();
   const healthy = new Set(results.map((row) => row.route));
@@ -83,8 +87,8 @@ async function available(env) {
   }));
 }
 
-export async function modelStatus(env) {
-  const catalog = await available(env);
+export async function modelStatus(env,tenantId) {
+  const catalog = await available(env,tenantId);
   return catalog.map((model) => ({
     id: model.id,
     input_micros_per_million: model.input,
@@ -125,9 +129,19 @@ async function infer(env, route, payload, model) {
   }
 }
 
-export async function probe(env) {
+export async function probe(env, target) {
   if (env.INFERENCE_ENABLED !== "true" && !fixture(env)) return [];
   const timestamp = now();
+  if(liveLaunch(env)) {
+    if(!target?.tenant_id || !target?.id) return []; // Never automatically spend for every tenant.
+    const {offerRow}=await import("./launch.js");
+    const o=await offerRow(env,target.tenant_id,target.id);
+    const model=models(env).find(m=>m.id===o?.model_id), route=model?.routes.find(r=>routeKey(model.id,r)===o.route_key);
+    if(!o || !route || !adapter(env,route.provider,model,route) || !(await reserveProbe(env,model,o.route_key,cost(model,model.inputLimit,8),o.tenant_id,o.id))) return [];
+    const healthy=await infer(env,route,{messages:[{role:"user",content:"Reply with OK"}],max_tokens:8},model).then(()=>true,()=>false);
+    await s(env.DB,"UPDATE launch_cycle SET probe_ok_at=? WHERE id=? AND closed_at IS NULL AND revision=?",healthy?timestamp:null,o.id,o.revision).run();
+    return [{id:o.id,model:model.id,provider:route.provider,healthy}];
+  }
   const { results } = await s(env.DB, "SELECT provider FROM provider_funding WHERE confirmed_until > ?", timestamp).all();
   const funded = new Set(results.map((row) => row.provider));
   const checks = [];
@@ -167,7 +181,7 @@ export async function complete({ env, auth, request, requestId, legacy }) {
     (body.response_format && body.response_format.type !== "text")) {
     throw fail(400, "unsupported_option", "Only single-choice, non-streaming text chat is available.");
   }
-  const catalog = await available(env);
+  const catalog = await available(env,auth.tenantId);
   if (!catalog.some((entry) => entry.ready.length)) {
     throw fail(503, "inference_unavailable", "Model inference is currently unavailable.");
   }
@@ -215,7 +229,7 @@ export async function complete({ env, auth, request, requestId, legacy }) {
       AND NOT EXISTS (SELECT 1 FROM credit_topups WHERE tenant_id = w.tenant_id AND state = 'review')
     RETURNING id`, requestId, auth.keyId, period, model.id, ceiling, now() + 120,
   launch?.id ?? null, auth.keyId, auth.tenantId, ceiling, ceiling, period).first().catch(error => {
-    if (String(error).includes("launch_capacity_unavailable")) throw fail(503,"capacity_unavailable","Funded capacity is unavailable.");
+    if (/launch_capacity_unavailable|pool_capacity_unavailable/.test(String(error))) throw fail(503,"capacity_unavailable","Funded capacity is unavailable.");
     throw error;
   });
   if (!hold) throw fail(402, "credit_limit", "Verify your account and check your available balance and spending limits.");

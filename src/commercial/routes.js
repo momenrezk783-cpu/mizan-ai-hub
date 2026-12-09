@@ -24,8 +24,8 @@ async function ensureEnvironment(env) {
   if (row?.mode !== mode) throw fail(503, "environment_mismatch", "This deployment requires a database dedicated to its payment mode.");
 }
 
-export async function commercialStatus(env) {
-  const models = await modelStatus(env);
+export async function commercialStatus(env,tenantId) {
+  const models = await modelStatus(env,tenantId);
   const processors = await topupOptions(env, models);
   return {
     mode: paymentMode(env) || "early-access",
@@ -58,7 +58,7 @@ async function dashboard(env, account) {
       WHERE p.tenant_id = ? ORDER BY p.created_at DESC LIMIT 50`, account.id).all(),
     s(db, `SELECT id, state, result FROM commercial_jobs WHERE tenant_id = ? AND kind = 'ticket'
       ORDER BY id DESC LIMIT 25`, account.id).all(),
-    commercialStatus(env),
+    commercialStatus(env,account.id),
     s(db, `SELECT COALESCE(SUM(CASE WHEN state = 'held' THEN ceiling ELSE charge END), 0) AS committed
       FROM inference_reservations WHERE tenant_id = ? AND period = ? AND state IN ('held','settled')`,
     account.id, period).first(),
@@ -192,7 +192,7 @@ export async function dispatchCommercial(ctx, keyHandlers) {
   switch (endpoint) {
     case "GET /v1/models": {
       const auth = await authenticate(request, env, execCtx);
-      const models = liveLaunch(env) && !(await liveOfferReady(env, auth.tenantId)) ? [] : await modelStatus(env);
+      const models = liveLaunch(env) && !(await liveOfferReady(env, auth.tenantId)) ? [] : await modelStatus(env,auth.tenantId);
       return json({ object: "list", data: models.filter((entry) => entry.available).map(({ id }) => ({
         id, object: "model", created: 0, owned_by: "mizan-ai-hub",
       })) });
@@ -220,9 +220,12 @@ export async function dispatchCommercial(ctx, keyHandlers) {
       return json({accounts:results},{headers:{"cache-control":"no-store"}});
     }
     if (endpoint === "GET /v1/admin/commercial/launch") {
-      const o=await offerRow(env);
+      const tenant=url.searchParams.get("tenant_id"), cycle=url.searchParams.get("cycle_id");
+      const o=tenant?await offerRow(env,tenant,cycle):null;
       const wallet=o?.payment_provider==="manual-wallet" ? await s(env.DB,"SELECT provider_order AS reported_reference,state,piastres FROM credit_topups WHERE id=?",o.payment_id).first():null;
-      return json({offer:customerOffer(o),manual_wallet_report:wallet});
+      const {results}=await s(env.DB,"SELECT id,tenant_id,state,revision FROM launch_cycle WHERE closed_at IS NULL ORDER BY tenant_id LIMIT 100").all();
+      const pools=(await s(env.DB,"SELECT p.id,p.budget_micros,p.valid_until,COALESCE(SUM(c.budget_micros),0) AS allocated_micros FROM launch_provider_pool p LEFT JOIN launch_cycle c ON c.pool_id=p.id GROUP BY p.id ORDER BY p.created_at DESC LIMIT 100").all()).results;
+      return json({offer:customerOffer(o),tenant_id:o?.tenant_id??null,manual_wallet_report:wallet,cycles:results,pools});
     }
     if (endpoint === "POST /v1/admin/commercial/wallet/confirm") return walletAdmin(ctx,"confirm");
     if (endpoint === "POST /v1/admin/commercial/wallet/refund") return walletAdmin(ctx,"refund");
@@ -232,7 +235,7 @@ export async function dispatchCommercial(ctx, keyHandlers) {
       return json({events:results.map(row=>JSON.parse(row.payload))});
     }
     if (endpoint === "GET /v1/admin/commercial/overview") return json(await reconciliationOverview(env));
-    if (endpoint === "POST /v1/admin/commercial/probe") return json({ checks: await probe(env) });
+    if (endpoint === "POST /v1/admin/commercial/probe") return json({ checks: await probe(env,await bodyJson(request,4096)) });
     if (endpoint === "POST /v1/admin/commercial/funding") return funding(ctx);
     if (endpoint === "POST /v1/admin/commercial/reconcile") return json(await reconcile(env));
     const refund = /^\/v1\/admin\/commercial\/topups\/(top_[a-f0-9]{32})\/refund$/.exec(path);
