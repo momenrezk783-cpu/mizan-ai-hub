@@ -75,7 +75,7 @@ curl ${esc(baseUrl)}/v1/chat/completions \\
   </form>
   <button class="btn primary" id="verify" hidden>${l("Verify and sign in", "أكّد البريد وسجّل الدخول")}</button>
   <div id="dashboard" hidden>
-    <p id="identity"></p><p id="wallet"></p><div id="launch-offer" hidden><h2>${l("Pilot offer and activation", "العرض التجريبي والتفعيل")}</h2><p id="launch-detail"></p><button class="btn" id="launch-accept" hidden>${l("Accept offer and terms", "قبول العرض والشروط")}</button> <button class="btn" id="launch-cancel" hidden>${l("Cancel / request refund", "إلغاء / طلب استرداد")}</button></div>
+    <p id="identity"></p><p id="wallet"></p><div id="launch-offer" hidden><h2>${l("Pilot offer and activation", "العرض التجريبي والتفعيل")}</h2><p id="launch-detail"></p><button class="btn" id="launch-accept" hidden>${l("Accept offer and terms", "قبول العرض والشروط")}</button> <button class="btn" id="launch-cancel" hidden>${l("Cancel / request refund", "إلغاء / طلب استرداد")}</button><form class="stack" id="wallet-report" hidden><p id="wallet-instructions"></p>${formLabel(l("Transfer reference","رقم العملية"), '<input name="reference" maxlength="100" required>')}${button(l("Report transfer for review","إرسال رقم العملية للمراجعة"))}</form></div>
     <form class="stack" id="limit">${formLabel(l("Monthly spending limit in EGP", "سقف الإنفاق الشهري بالجنيه"), amount)}
     ${button(l("Save limit", "احفظ الحد"))}</form>
     <button class="btn" id="logout">${l("Sign out", "سجّل الخروج")}</button>
@@ -258,6 +258,7 @@ document.querySelectorAll(".package").forEach((button) => button.addEventListene
 }));
 let checkout;
 let offer;
+attach("wallet-report",async data=>{await api("/v1/account/launch/wallet-report","POST",{id:offer.id,reference:data.reference});await refresh();});
 action("launch-accept", async () => { await api("/v1/account/launch/accept","POST",{id:offer.id,revision:offer.revision,accept_terms:true}); await refresh(); });
 action("launch-cancel", async () => { await api("/v1/account/launch/cancel","POST",{id:offer.id,revision:offer.revision}); await refresh(); });
 attach("topup", async (data) => {
@@ -291,6 +292,9 @@ async function refresh() {
   provider.replaceChildren(...data.processors.map((name) => new Option(name, name)));
   by("topup").hidden = data.processors.length === 0;
   offer = data.launch_offer;
+  const manual = data.manual_wallet;
+  by("wallet-report").hidden = !manual;
+  if(manual) by("wallet-instructions").textContent = (locale==="ar" ? "حوّل المبلغ المحدد مرة واحدة إلى المحفظة التالية، ثم أرسل رقم العملية. لا يتم تفعيل الخدمة قبل المراجعة وتوفير السعة: " : manual.message+" Wallet: ") + manual.number + " · " + egp(manual.amount_piastres/100);
   by("launch-offer").hidden = !offer;
   if (offer) {
     const states = locale === "ar" ? {offered:"عرض",payment_pending:"بانتظار الدفع",verified_payment:"تم التحقق من الدفع",capacity_pending:"بانتظار السعة",provider_activation:"جارٍ تفعيل المزوّد",service_ready:"الخدمة جاهزة",refund_requested:"طلب استرداد",cancelled:"ملغى",expired:"منتهي",suspended:"موقوف",refunded:"تم الاسترداد",under_review:"قيد المراجعة"} : {};

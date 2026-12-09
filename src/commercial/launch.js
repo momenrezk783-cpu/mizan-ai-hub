@@ -21,7 +21,7 @@ export function singleCatalog(env) {
 }
 
 export async function offerRow(env, tenantId) {
-  return s(env.DB, `SELECT o.*, p.id AS payment_id, p.state AS payment_state, p.provider_payment,
+  return s(env.DB, `SELECT o.*, p.id AS payment_id, p.state AS payment_state, p.provider_payment, p.provider AS payment_provider,
     p.return_from_refund, EXISTS (SELECT 1 FROM credit_refunds r WHERE r.topup_id = p.id
       AND r.state IN ('submitting','review','succeeded')) AS refund_hold
     FROM launch_offer o LEFT JOIN credit_topups p ON p.launch_offer_id = o.id
@@ -56,7 +56,7 @@ export async function liveOfferReady(env, tenantId) {
     o.budget_micros > o.exposed_micros ? o : null;
 }
 export async function preorderAllowed(env, tenantId, amount, allowExisting = false) {
-  if (!liveLaunch(env) || env.PREORDER_MERCHANT_VERIFIED !== "true") return null;
+  if (!liveLaunch(env) || env.MANUAL_WALLET_ENABLED === "true" || env.PREORDER_MERCHANT_VERIFIED !== "true") return null;
   const o = await offerRow(env, tenantId);
   return currentOffer(env,o) && o.state === "accepted" && o.activation_deadline > now() &&
     (!o.payment_id || (allowExisting && ["creating","pending"].includes(o.payment_state))) && (amount === undefined || o.amount_piastres === amount) ? o : null;
