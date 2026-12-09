@@ -1,6 +1,7 @@
 
 import { fail, json } from "../lib/http.js";
 import { bodyJson, id, now, PIASTRE, s } from "./shared.js";
+import { isOpenRouter, openRouterPolicy } from "./openrouter.js";
 
 export const liveLaunch = env => env.COMMERCIAL_MODE === "live";
 const opaque = x => typeof x === "string" && /^[A-Za-z0-9_-]{1,128}$/.test(x);
@@ -17,6 +18,7 @@ export function singleCatalog(env) {
       !m.routes[0].model || !env.UPSTREAM_URL) return null;
   try { const u = new URL(env.UPSTREAM_URL); if (u.protocol !== "https:" || u.username || u.password) return null; }
   catch { return null; }
+  if (isOpenRouter(env) && !openRouterPolicy(env,m,m.routes[0])) return null;
   return { model: m, routeKey: JSON.stringify([m.id, "compatible", m.routes[0].model]) };
 }
 

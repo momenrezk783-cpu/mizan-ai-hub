@@ -2,11 +2,12 @@ import { currentPeriod, fail, json } from "../lib/http.js";
 import { readMessages } from "../services/ai-api.js";
 import { bodyJson, external, fixture, now, rate, s } from "./shared.js";
 import { liveLaunch, liveOfferReady, reserveProbe } from "./launch.js";
+import { isOpenRouter, openRouterPolicy, routingPayload, verifyOpenRouterKey } from "./openrouter.js";
 
 const HEALTH_AGE = 420;
 const MAX_CEILING = 100_000_000;
 
-function adapter(env, provider) {
+function adapter(env, provider, model, route) {
   if (provider === "fixture" && fixture(env)) return async () => ({
     response: "Local inference fixture", usage: { prompt_tokens: 12, completion_tokens: 4 },
   });
@@ -16,6 +17,15 @@ function adapter(env, provider) {
   if (provider === "compatible" && env.UPSTREAM_URL && env.UPSTREAM_API_KEY) {
     const url = new URL(env.UPSTREAM_URL);
     if (url.protocol !== "https:" || url.username || url.password) return null;
+    if (isOpenRouter(env)) {
+      const policy = openRouterPolicy(env, model, route);
+      if (!policy) return null;
+      return async (modelId, input) => {
+        await verifyOpenRouterKey(env, policy);
+        return external(url, {method:"POST",headers:{authorization:"Bearer "+env.UPSTREAM_API_KEY},
+          body:{model:modelId,...input,...routingPayload(policy)}});
+      };
+    }
     return (model, input) => external(url, {
       method: "POST", headers: { authorization: "Bearer " + env.UPSTREAM_API_KEY },
       body: { model, ...input },
@@ -68,7 +78,7 @@ async function available(env) {
   const funded = new Set(funding.map((row) => row.provider));
   return catalog.map((model) => ({
     ...model, ready: model.routes.filter((route) =>
-      adapter(env, route.provider) && (route.provider === "fixture" || funded.has(route.provider)) &&
+      adapter(env, route.provider, model, route) && (route.provider === "fixture" || funded.has(route.provider)) &&
       healthy.has(routeKey(model.id, route))),
   }));
 }
@@ -90,12 +100,12 @@ async function health(env, key, healthy, timestamp = now()) {
   key, Number(healthy), timestamp).run();
 }
 
-async function infer(env, route, payload) {
+async function infer(env, route, payload, model) {
   const timeout = AbortSignal.timeout(15000);
   let abort;
   try {
     const result = await Promise.race([
-      adapter(env, route.provider)(route.model, payload),
+      adapter(env, route.provider, model, route)(route.model, payload),
       new Promise((_, reject) => {
         abort = () => reject(new Error("Inference timed out"));
         timeout.addEventListener("abort", abort, { once: true });
@@ -124,7 +134,7 @@ export async function probe(env) {
   for (const model of models(env)) {
     for (const route of model.routes) {
       let healthy = false;
-      if (adapter(env, route.provider) && (route.provider === "fixture" || funded.has(route.provider))) {
+      if (adapter(env, route.provider, model, route) && (route.provider === "fixture" || funded.has(route.provider))) {
         const probeCeiling = cost(model, model.inputLimit, 8);
         if (liveLaunch(env) && !(await reserveProbe(env, model, routeKey(model.id, route), probeCeiling))) {
           await health(env, routeKey(model.id, route), false, timestamp);
@@ -133,7 +143,7 @@ export async function probe(env) {
         if (!fixture(env) && !liveLaunch(env) && env.COMMERCIAL_MODE !== "sandbox") continue;
         healthy = await infer(env, route, {
           messages: [{ role: "user", content: "Reply with OK" }], max_tokens: 8,
-        }).then(() => true, () => false);
+        }, model).then(() => true, () => false);
       }
       await health(env, routeKey(model.id, route), healthy, timestamp);
       checks.push({ model: model.id, provider: route.provider, healthy });
@@ -216,7 +226,7 @@ export async function complete({ env, auth, request, requestId, legacy }) {
     // Never retry a potentially billed request on another provider.
     for (const route of model.ready.slice(0, 1)) {
       try {
-        result = await infer(env, route, { messages, max_tokens: maxTokens, ...sampling });
+        result = await infer(env, route, { messages, max_tokens: maxTokens, ...sampling }, model);
         if (result.input > inputCeiling) throw new Error("Provider usage exceeds reservation");
         break;
       } catch {
