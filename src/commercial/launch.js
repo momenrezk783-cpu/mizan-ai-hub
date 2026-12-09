@@ -77,7 +77,7 @@ export async function customerLaunch({env, request, account}, action) {
   if (!target) throw fail(409,"offer_transition","This action is unavailable.");
   const updated = await s(env.DB,`UPDATE launch_cycle SET state = ?, revision = revision + 1,
     accepted_at = CASE WHEN ? = 'accepted' THEN ? ELSE accepted_at END
-    WHERE id = ? AND tenant_id = ? AND revision = ? RETURNING id`,target,target,now(),o.id,account.id,o.revision).first();
+    WHERE closed_at IS NULL AND id = ? AND tenant_id = ? AND revision = ? RETURNING id`,target,target,now(),o.id,account.id,o.revision).first();
   if (!updated) throw fail(409,"offer_changed","Refresh the offer.");
   return json({offer:customerOffer(await offerRow(env,account.id))});
 }
