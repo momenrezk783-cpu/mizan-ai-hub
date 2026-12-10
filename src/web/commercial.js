@@ -89,7 +89,7 @@ curl ${esc(baseUrl)}/v1/chat/completions \\
 <div class="hero"><div class="wrap">
   <h1>${l("Customer account", "حساب العميل")}</h1>
   <p id="status">${l("Checking service status…", "جارٍ التحقق من حالة الخدمة…")}</p>
-  <form class="stack" id="login" hidden>${name}${email}
+  <form class="stack" id="login">${name}${email}
     <details><summary>${l("Link an existing Hub account", "اربط حساب ميزان الحالي")}</summary>
     ${formLabel(l("Existing API key", "مفتاح API الحالي"), '<input name="legacy_key" type="password" autocomplete="off">')}</details>
     ${button(l("Email me a sign-in link", "أرسل رابط تسجيل الدخول"))}
@@ -105,6 +105,7 @@ curl ${esc(baseUrl)}/v1/chat/completions \\
 <div id="data" hidden>
   <section><div class="wrap">
     <h2>${l("Payments, credits and invoices", "المدفوعات والرصيد والفواتير")}</h2>
+    <a class="btn" href="#support">${l("Request an order or contact support", "اطلب خدمة أو تواصل مع الدعم")}</a>
     <p id="payment-info">${l("Egyptian mobile wallet · EGP. Payment instructions will appear here when your order is payable.", "محفظة إلكترونية مصرية · بالجنيه. تظهر تعليمات الدفع عندما يصبح طلبك جاهزًا للدفع.")}</p>
     <form class="stack" id="topup" hidden>
       ${formLabel(l("Top-up in EGP (25–499)", "الشحن بالجنيه المصري (٢٥–٤٩٩)"), amount)}
@@ -150,7 +151,12 @@ curl ${esc(baseUrl)}/v1/chat/completions \\
     verify: l("Open fixture verification link", "افتح رابط التأكيد التجريبي"),
     fixtureLink: l("Fixture sign-in link ready.", "رابط تسجيل الدخول التجريبي جاهز."),
     invoice: l("Download invoice", "نزّل الفاتورة"), pay: l("Resume checkout", "تابع الدفع"),
-    noModels: l("No model pricing is published yet.", "لم تُنشر أسعار النماذج بعد."),
+    noModels: l("Your model access is confirmed with your order.", "يتم تأكيد النماذج المتاحة لك عند اعتماد طلبك."),
+    orderActivation: l("Model access is activated per order", "يتم تفعيل النماذج لكل طلب"),
+    paymentPending: l("Payment instructions appear with an approved order", "تظهر تعليمات الدفع عند اعتماد الطلب"),
+    paymentReady: l("Your wallet payment instructions are ready below.", "تعليمات الدفع بالمحفظة جاهزة بالأسفل."),
+    statusUnknown: l("Service status temporarily unavailable.", "حالة الخدمة غير متاحة مؤقتًا."),
+    orderHelp: l("Request an order or ask about your activation.", "اطلب خدمة أو استفسر عن التفعيل."),
     charged: l("Charged", "المبلغ المخصوم"), copy: l("Copy this key now. It is shown once.", "انسخ المفتاح الآن، فهو يُعرض مرة واحدة."),
     ready: l("Queued", "في قائمة الانتظار"),
     running: l("Sending", "جارٍ الإرسال"),
@@ -213,7 +219,7 @@ function items(target, values, render) {
 function showStatus(data) {
   if (by("status")) by("status").textContent =
     (data.mode === "fixture" ? t.preview + " · " : data.mode === "sandbox" ? t.sandbox + " · " : "") +
-    t.inference + " · " + t[data.inference] + " / " + t.checkout + " · " + t[data.checkout];
+    (data.inference === "available" ? t.inference + " · " + t.available : t.orderActivation) + " / " + (data.checkout === "available" || data.manual_wallet ? t.checkout + " · " + t.available : t.paymentPending);
   if (by("indicative-models")) {
     by("indicative-models").hidden = data.models.length > 0;
     by("models").hidden = !data.models.length;
@@ -300,15 +306,22 @@ attach("topup", async (data) => {
   else { await refresh(); msg(t[result.state] ?? result.state); }
 });
 async function refresh() {
-  const status = await api("/v1/status");
-  showStatus(status);
-  if (!by("dashboard")) return;
+  if (!by("dashboard")) {
+    try { showStatus(await api("/v1/status")); }
+    catch { by("status").textContent = t.statusUnknown; }
+    return;
+  }
   let data;
   try { data = await api("/v1/account"); }
   catch (error) {
     if (error.status !== 401) throw error;
-    by("login").hidden = false; return;
+    by("login").hidden = false;
+    by("dashboard").hidden = by("data").hidden = true;
+    try { showStatus(await api("/v1/status")); }
+    catch { by("status").textContent = t.statusUnknown; }
+    return;
   }
+  showStatus(data);
   by("dashboard").hidden = by("data").hidden = false;
   by("login").hidden = true;
   by("identity").textContent = data.account.email + " · " + t[data.account.activation];
@@ -319,9 +332,14 @@ async function refresh() {
   by("topup").hidden = data.processors.length === 0;
   offer = data.launch_offer;
   const manual = data.manual_wallet;
+  by("payment-info").textContent = manual ? t.paymentReady : t.paymentPending + " · " + t.orderHelp;
   by("wallet-report").hidden = !manual;
   if(manual) by("wallet-instructions").textContent = (locale==="ar" ? "حوّل المبلغ المحدد مرة واحدة إلى المحفظة التالية، ثم أرسل رقم العملية. لا يتم تفعيل الخدمة قبل المراجعة وتوفير السعة: " : manual.message+" Wallet: ") + manual.number + " · " + egp(manual.amount_piastres/100);
   by("launch-offer").hidden = !offer;
+  if (!offer) {
+    by("topup").elements.amount.readOnly = false;
+    document.querySelectorAll(".package").forEach(button=>button.hidden=false);
+  }
   if (offer) {
     const states = locale === "ar" ? {offered:"عرض",payment_pending:"بانتظار الدفع",verified_payment:"تم التحقق من الدفع",capacity_pending:"بانتظار السعة",provider_activation:"جارٍ تفعيل المزوّد",service_ready:"الخدمة جاهزة",refund_requested:"طلب استرداد",cancelled:"ملغى",expired:"منتهي",suspended:"موقوف",refunded:"تم الاسترداد",under_review:"قيد المراجعة"} : {};
     const terms = locale === "ar" ? "الدفع لا يفعّل الخدمة. يتم توفير السعة بعد تسوية الأموال. عند فشل التفعيل أو إلغائه قبل الاستخدام، اطلب استردادًا كاملًا من الدعم. الاستخدام محدود. لكل عميل دورة ممولة مستقلة، وتنتهي السعة خلال سبعة أيام من توفيرها دون تجديد تلقائي. تتم مراجعة الرصيد غير المستخدم وأي استرداد مستحق يدويًا." : offer.terms;
