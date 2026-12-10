@@ -12,7 +12,9 @@ export function marketplacePage({ar,baseUrl}){
   <p id="market-status" role="status"></p><p><a href="/account${suffix}">${labels.login}</a> · <a href="/marketplace${ar?"":"?lang=ar"}">${ar?"English":"العربية"}</a></p>
   <h2>${l("Skills","المهارات")}</h2><div class="grid">${cards}</div>
   <h2 style="margin-top:28px">${l("Use an installed skill","استخدم مهارة مثبتة")}</h2><p>${l("Include the skill ID in your existing authenticated chat request. Normal token charges apply.","أرسل معرّف المهارة في طلب المحادثة المعتاد الموثق. تُطبق تكلفة التوكنز المعتادة.")}</p><pre>{"model":"MODEL_ID","mizan_skill":"code-review","messages":[{"role":"user","content":"Review this code"}]}</pre>
-  <h2>${l("Integrations and tools","التكاملات والأدوات")}</h2><p>${l("External account connections and remote tool execution are not available yet.","ربط الحسابات الخارجية وتنفيذ الأدوات عن بُعد غير متاحين بعد.")}</p>
+  <h2>${l("Integrations","التكاملات")}</h2><p>${l("Connect your own account through secure authorization. Connecting does not grant the AI permission to execute actions.","اربط حسابك عبر التفويض الآمن. الربط وحده لا يمنح النموذج صلاحية تنفيذ إجراءات.")}</p>
+  <p id="connections-status" role="status"></p><button id="complete-connection" type="button" class="btn" hidden>${l("Confirm connection","أكد الربط")}</button><div id="connections" class="grid"></div>
+  <p>${l("Remote tool execution is not available yet.","تنفيذ الأدوات عن بُعد غير متاح بعد.")}</p>
   </main>`;
   const script=`
 const t=${JSON.stringify(labels)};
@@ -42,6 +44,45 @@ for(const card of cards)card.querySelector("[data-action]").addEventListener("cl
   finally{busy=false;render();}
 });
 request().catch(()=>status.textContent=t.error).finally(render);
+const connStatus=document.getElementById("connections-status"), connBox=document.getElementById("connections"), finish=document.getElementById("complete-connection");
+const ct=${JSON.stringify({connect:l("Connect","ربط"),revoke:l("Revoke","إلغاء التفويض"),confirm:l("Revoke this connection?","هل تريد إلغاء التفويض؟"),disabled:l("Not configured","غير متاح حاليًا"),connected:l("Connected","متصل"),pending:l("Pending authorization","بانتظار التفويض"),revoked:l("Revoked","ملغى")})};
+async function connectionRequest(action="",body){
+  const response=await fetch("/v1/account/connections"+(action?"/"+action:""),{cache:"no-store",...(action?{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(body)}:{})});
+  if(response.status===401)throw Error(t.signin);
+  if(!response.ok)throw Error(t.error);
+  return response.json();
+}
+function connectionButton(text,fn,disabled=false){
+  const button=document.createElement("button");button.type="button";button.className="btn";button.textContent=text;button.disabled=disabled;
+  button.onclick=async()=>{button.disabled=true;try{await fn();}catch(e){connStatus.textContent=e.message;}finally{button.disabled=disabled;}};
+  return button;
+}
+async function loadConnections(){
+  const data=await connectionRequest();
+  const names={gmail:"Gmail",googlesheets:"Google Sheets",googledrive:"Google Drive",github:"GitHub",telegram:"Telegram",zohocrm:"Zoho CRM"};
+  connBox.replaceChildren(...data.apps.map(app=>{
+    const card=document.createElement("article");card.className="card";
+    const h=document.createElement("h3");h.textContent=names[app.id]||app.id;card.append(h);
+    const current=data.connections.filter(c=>c.app===app.id&&c.status!=="revoked");
+    for(const c of current){
+      const p=document.createElement("p");p.textContent=ct[c.status];card.append(p);
+      if(c.status==="connected")card.append(connectionButton(ct.revoke,async()=>{
+        if(confirm(ct.confirm)){await connectionRequest("revoke",{id:c.id});await loadConnections();}
+      }));
+    }
+    if(!current.some(c=>c.status==="connected"))card.append(connectionButton(app.enabled?ct.connect:ct.disabled,async()=>{
+      const result=await connectionRequest("connect",{app:app.id});location.assign(result.redirect_url);
+    },!app.enabled));
+    return card;
+  }));
+}
+const callback=new URL(location.href), session=callback.searchParams.get("session_uri");
+if(session){
+  callback.searchParams.delete("session_uri");history.replaceState(null,"",callback.pathname+callback.search);
+  finish.hidden=false;
+  finish.onclick=async()=>{finish.disabled=true;try{await connectionRequest("complete",{session_uri:session});finish.hidden=true;await loadConnections();}catch(e){connStatus.textContent=e.message;}finally{finish.disabled=false;}};
+}
+loadConnections().catch(e=>connStatus.textContent=e.message);
 `;
   return layout({title:"Mizan Marketplace",description:l("Skills for Mizan AI Hub","مهارات ميزان"),body,script,baseUrl,language:ar?"ar":"en",commercial:true});
 }
