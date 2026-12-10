@@ -141,6 +141,7 @@ export function layout({ title, description, body, script = "", baseUrl = "", la
   <a class="brand" href="/">Mizan <span>AI Hub</span></a>
   <nav>
     <a href="/${suffix}#pricing">${ar ? "الأسعار" : "Pricing"}</a>
+    ${commercial ? `<a href="/${suffix}#solutions">${ar ? "الحلول" : "Solutions"}</a>` : ""}
     <a href="/visibility">AI visibility</a>
     <a href="/docs${suffix}">${ar ? "التوثيق" : "Docs"}</a>
     <a href="${commercial ? "/account" : "/console"}${suffix}">${ar ? "الحساب" : "Console"}</a>
