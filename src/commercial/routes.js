@@ -1,3 +1,4 @@
+import { connectionAccount } from "./connections.js";
 import { publicSkills, marketplaceAccount } from "./marketplace.js";
 import { fetchPublicCatalog } from "./public-catalog.js";
 import { currentPeriod, fail, json, optionalString, requireEmail, requireString } from "../lib/http.js";
@@ -277,6 +278,10 @@ export async function dispatchCommercial(ctx, keyHandlers) {
     mode: ["sandbox", "fixture"].includes(paymentMode(env)) ? "test" : "live" };
   const args = { ...ctx, account, auth };
   switch (endpoint) {
+    case "GET /v1/account/connections": return connectionAccount(args,"list");
+    case "POST /v1/account/connections/connect": return connectionAccount(args,"connect");
+    case "POST /v1/account/connections/complete": return connectionAccount(args,"complete");
+    case "POST /v1/account/connections/revoke": return connectionAccount(args,"revoke");
     case "GET /v1/account/marketplace":
     case "POST /v1/account/marketplace":
     case "DELETE /v1/account/marketplace": return marketplaceAccount(args,request.method);
