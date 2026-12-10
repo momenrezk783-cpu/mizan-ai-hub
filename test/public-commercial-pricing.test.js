@@ -25,3 +25,20 @@ test("wallet number alone never enables payment or reveals instructions", () => 
   assert.equal(walletEnabled({...env,COMMERCIAL_MODE:"live",MANUAL_WALLET_ENABLED:"true",MANUAL_WALLET_NUMBER:"invalid"}),false);
   assert.equal(walletInstructions({...env,COMMERCIAL_MODE:"live",MANUAL_WALLET_ENABLED:"true"},null),null);
 });
+
+test("customer-facing site explains the order, wallet and activation journey without claiming live payments", () => {
+  for (const ar of [false,true]) {
+    const home = commercialPage({page:"home",ar,baseUrl:"https://ai.example.com"});
+    const initial = home.split("<script>")[0];
+    assert.doesNotMatch(initial,/early access|pilot|الوصول المبكر|تجريبي/i);
+    assert.match(initial,ar?/١٥–٣٠ دقيقة/:/15–30 minutes/);
+    assert.match(initial,ar?/بعد تأكيد الدفع/:/after payment confirmation/);
+    assert.match(initial,ar?/حسب جاهزية المزود/:/subject to provider readiness/);
+    const account = commercialPage({page:"account",ar,baseUrl:"https://ai.example.com"});
+    assert.match(account,/<form class="stack" id="login">/);
+    assert.match(account,/id="wallet-report" hidden/);
+    assert.match(account,/id="topup" hidden/);
+    assert.match(account,/id="payment-info"/);
+    assert.doesNotThrow(()=>new vm.Script(account.split("<script>")[1].split("</script>")[0]));
+  }
+});
