@@ -6,8 +6,8 @@ import { confirmFixtureTopup, createTopup, reconcilePayments, refundTopup, topup
 import { paymentMode } from "./processors.js";
 import { bodyJson, fixture, id, minimum, now, packages, PIASTRE, rate, s, voiceUrl } from "./shared.js";
 import { invoicePdf, reconcileJobs } from "./zoho.js";
-import { adminLaunch, customerLaunch, customerOffer, offerRow, liveLaunch, liveOfferReady } from "./launch.js";
-import { walletInstructions, reportWallet, walletAdmin } from "./manual-wallet.js";
+import { adminLaunch, customerLaunch, customerOffer, offerRow, currentOffer, liveLaunch, liveOfferReady } from "./launch.js";
+import { walletInstructions, walletEnabled, reportWallet, walletAdmin } from "./manual-wallet.js";
 
 export function managed(env) {
   return Boolean(env.COMMERCIAL_MODE) || fixture(env);
@@ -225,7 +225,21 @@ export async function dispatchCommercial(ctx, keyHandlers) {
       const wallet=o?.payment_provider==="manual-wallet" ? await s(env.DB,"SELECT provider_order AS reported_reference,state,piastres FROM credit_topups WHERE id=?",o.payment_id).first():null;
       const {results}=await s(env.DB,"SELECT id,tenant_id,state,revision FROM launch_cycle WHERE closed_at IS NULL ORDER BY tenant_id LIMIT 100").all();
       const pools=(await s(env.DB,"SELECT p.id,p.budget_micros,p.valid_until,COALESCE(SUM(c.budget_micros),0) AS allocated_micros FROM launch_provider_pool p LEFT JOIN launch_cycle c ON c.pool_id=p.id GROUP BY p.id ORDER BY p.created_at DESC LIMIT 100").all()).results;
-      return json({offer:customerOffer(o),tenant_id:o?.tenant_id??null,manual_wallet_report:wallet,cycles:results,pools});
+      // Operator-only diagnostics; never return the wallet secret or upstream credentials.
+      const wallet_readiness = {
+        live_mode: liveLaunch(env),
+        wallet_flag_enabled: env.MANUAL_WALLET_ENABLED === "true",
+        wallet_number_present: Boolean(env.MANUAL_WALLET_NUMBER),
+        wallet_number_format_valid: /^01[0125]\d{8}$/.test(env.MANUAL_WALLET_NUMBER || ""),
+        wallet_config_ready: walletEnabled(env),
+        offer_selected: Boolean(o),
+        offer_catalog_matches: Boolean(o && currentOffer(env,o)),
+        offer_accepted: o?.state === "accepted",
+        offer_not_expired: Boolean(o && o.activation_deadline > now()),
+        existing_payment: Boolean(o?.payment_id),
+        instructions_available: Boolean(walletInstructions(env,o)),
+      };
+      return json({offer:customerOffer(o),tenant_id:o?.tenant_id??null,manual_wallet_report:wallet,wallet_readiness,cycles:results,pools},{headers:{"cache-control":"no-store"}});
     }
     if (endpoint === "POST /v1/admin/commercial/wallet/confirm") return walletAdmin(ctx,"confirm");
     if (endpoint === "POST /v1/admin/commercial/wallet/refund") return walletAdmin(ctx,"refund");
