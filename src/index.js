@@ -1,3 +1,4 @@
+import { marketplacePage } from "./web/marketplace.js";
 // Mizan AI Hub — HTTP entry point.
 //
 // Independence: this Worker shares no binding, secret, route or table with Cloudflare OS or
@@ -564,6 +565,7 @@ async function dispatch(request, env, execCtx, url, requestId) {
   const segments = url.pathname.split("/").filter((segment) => segment.length > 0);
 
   if (managed(env)) {
+    if (request.method === "GET" && segments.join("/") === "marketplace") return html(marketplacePage({baseUrl:url.origin,ar:url.searchParams.get("lang")==="ar"}));
     if (request.method === "GET" && segments.join("/") === "admin/commercial") return html(operatorPage());
     if (request.method === "GET" && (
       (segments.length === 0 && wantsHtml(request)) ||
