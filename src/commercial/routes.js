@@ -1,3 +1,4 @@
+import { fetchPublicCatalog } from "./public-catalog.js";
 import { currentPeriod, fail, json, optionalString, requireEmail, requireString } from "../lib/http.js";
 import { requireAdmin, authenticate } from "../lib/auth.js";
 import { accountSession, beginLogin, logout, sameOrigin, verifyLogin } from "./accounts.js";
@@ -188,6 +189,10 @@ export async function dispatchCommercial(ctx, keyHandlers) {
   const path = "/" + url.pathname.split("/").filter(Boolean).join("/");
   const endpoint = request.method + " " + path;
   if (!path.startsWith("/v1/")) return null;
+  if (endpoint === "GET /v1/catalog") {
+    try { return json(await fetchPublicCatalog(),{headers:{"cache-control":"public, max-age=300"}}); }
+    catch { throw fail(503,"catalog_unavailable","Model catalog is temporarily unavailable."); }
+  }
   await ensureEnvironment(env);
   switch (endpoint) {
     case "GET /v1/models": {
