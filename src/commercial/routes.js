@@ -1,3 +1,4 @@
+import { publicSkills, marketplaceAccount } from "./marketplace.js";
 import { fetchPublicCatalog } from "./public-catalog.js";
 import { currentPeriod, fail, json, optionalString, requireEmail, requireString } from "../lib/http.js";
 import { requireAdmin, authenticate } from "../lib/auth.js";
@@ -193,6 +194,7 @@ export async function dispatchCommercial(ctx, keyHandlers) {
     try { return json(await fetchPublicCatalog(),{headers:{"cache-control":"public, max-age=300"}}); }
     catch { throw fail(503,"catalog_unavailable","Model catalog is temporarily unavailable."); }
   }
+  if (endpoint === "GET /v1/marketplace") return json({skills:publicSkills()});
   await ensureEnvironment(env);
   switch (endpoint) {
     case "GET /v1/models": {
@@ -275,6 +277,9 @@ export async function dispatchCommercial(ctx, keyHandlers) {
     mode: ["sandbox", "fixture"].includes(paymentMode(env)) ? "test" : "live" };
   const args = { ...ctx, account, auth };
   switch (endpoint) {
+    case "GET /v1/account/marketplace":
+    case "POST /v1/account/marketplace":
+    case "DELETE /v1/account/marketplace": return marketplaceAccount(args,request.method);
     case "GET /v1/account": return dashboard(env, account);
     case "POST /v1/account/launch/wallet-report": return reportWallet(args);
     case "POST /v1/account/launch/accept": return customerLaunch(args, "accept");
