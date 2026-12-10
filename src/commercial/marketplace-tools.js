@@ -51,7 +51,17 @@ export function runNative(tool,args){
     Object.keys(args).some(k=>k!=="text"))throw fail(400,"invalid_tool_args","Provide text up to 6000 characters.");
  if(tool==="text-stats")return {characters:[...args.text].length,utf8_bytes:new TextEncoder().encode(args.text).length,words:args.text.trim()?args.text.trim().split(/\s+/u).length:0};
  if(tool==="json-format"){
-   try{return {formatted:JSON.stringify(JSON.parse(args.text),null,2)};}catch{throw fail(400,"invalid_json","Invalid JSON text.");}
+   let value;
+   try{value=JSON.parse(args.text);}catch{throw fail(400,"invalid_json","Invalid JSON text.");}
+   const stack=[[value,0]];
+   while(stack.length){
+     const [node,depth]=stack.pop();
+     if(depth>32)throw fail(413,"json_depth","JSON is nested too deeply.");
+     if(node&&typeof node==="object")for(const child of Object.values(node))stack.push([child,depth+1]);
+   }
+   const formatted=JSON.stringify(value,null,2);
+   if(formatted.length>40000)throw fail(413,"result_too_large","Formatted JSON is too large.");
+   return {formatted};
  }
  throw fail(404,"tool_not_found","Tool not found.");
 }
