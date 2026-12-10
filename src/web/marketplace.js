@@ -14,7 +14,11 @@ export function marketplacePage({ar,baseUrl}){
   <h2 style="margin-top:28px">${l("Use an installed skill","استخدم مهارة مثبتة")}</h2><p>${l("Include the skill ID in your existing authenticated chat request. Normal token charges apply.","أرسل معرّف المهارة في طلب المحادثة المعتاد الموثق. تُطبق تكلفة التوكنز المعتادة.")}</p><pre>{"model":"MODEL_ID","mizan_skill":"code-review","messages":[{"role":"user","content":"Review this code"}]}</pre>
   <h2>${l("Integrations","التكاملات")}</h2><p>${l("Connect your own account through secure authorization. Connecting does not grant the AI permission to execute actions.","اربط حسابك عبر التفويض الآمن. الربط وحده لا يمنح النموذج صلاحية تنفيذ إجراءات.")}</p>
   <p id="connections-status" role="status"></p><button id="complete-connection" type="button" class="btn" hidden>${l("Confirm connection","أكد الربط")}</button><div id="connections" class="grid"></div>
-  <p>${l("Remote tool execution is not available yet.","تنفيذ الأدوات عن بُعد غير متاح بعد.")}</p>
+  <h2>${l("Tools","الأدوات")}</h2><p>${l("Enable tools for your tenant API keys. External tools may consume a separately limited provider allowance.","فعّل الأدوات لمفاتيح API الخاصة بحسابك. قد تستهلك الأدوات الخارجية حصة محدودة منفصلة لدى المزود.")}</p>
+  <p id="tools-status" role="status"></p><div id="tools" class="grid"></div>
+  <pre>POST /v1/tools/call
+{"tool_id":"text-stats","arguments":{"text":"Hello Mizan"}}</pre>
+  <p>${l("Automatic model tool calling and custom remote MCP connections are not available yet.","استدعاء الأدوات تلقائيًا من النموذج وربط خوادم MCP الخارجية غير متاحين بعد.")}</p>
   </main>`;
   const script=`
 const t=${JSON.stringify(labels)};
@@ -83,6 +87,31 @@ if(session){
   finish.onclick=async()=>{finish.disabled=true;try{await connectionRequest("complete",{session_uri:session});finish.hidden=true;await loadConnections();}catch(e){connStatus.textContent=e.message;}finally{finish.disabled=false;}};
 }
 loadConnections().catch(e=>connStatus.textContent=e.message);
+const toolBox=document.getElementById("tools"),toolStatus=document.getElementById("tools-status");
+const tt=${JSON.stringify({enable:l("Enable","تفعيل"),disable:l("Disable","إيقاف"),unavailable:l("Not configured","غير متاح حاليًا"),confirm:l("Allow your tenant API keys to use this tool?","هل تسمح لمفاتيح API التابعة لحسابك باستخدام الأداة؟")})};
+async function toolsRequest(method="GET",tool_id){
+  const res=await fetch("/v1/account/tools",{method,cache:"no-store",...(method==="GET"?{}:{headers:{"content-type":"application/json"},body:JSON.stringify({tool_id})})});
+  if(res.status===401)throw Error(t.signin);
+  if(!res.ok)throw Error(t.error);
+  return res.json();
+}
+async function loadTools(){
+  const data=await toolsRequest();
+  toolBox.replaceChildren(...data.tools.map(tool=>{
+    const card=document.createElement("article");card.className="card";
+    const title=document.createElement("h3");title.textContent=${ar}?tool.name_ar:tool.name;
+    const desc=document.createElement("p");desc.textContent=${ar}?tool.description_ar:tool.description;
+    const code=document.createElement("code");code.textContent=tool.id;
+    card.append(title,desc,code,document.createElement("br"),connectionButton(tool.granted?tt.disable:tool.enabled?tt.enable:tt.unavailable,async()=>{
+      try{
+        if(!tool.granted&&!confirm(tt.confirm))return;
+        await toolsRequest(tool.granted?"DELETE":"POST",tool.id);await loadTools();
+      }catch(e){toolStatus.textContent=e.message;}
+    },!tool.enabled&&!tool.granted));
+    return card;
+  }));
+}
+loadTools().catch(e=>toolStatus.textContent=e.message);
 `;
   return layout({title:"Mizan Marketplace",description:l("Skills for Mizan AI Hub","مهارات ميزان"),body,script,baseUrl,language:ar?"ar":"en",commercial:true});
 }

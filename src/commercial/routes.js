@@ -1,3 +1,4 @@
+import { toolCatalog, toolsAccount, runTool } from "./marketplace-tools.js";
 import { connectionAccount } from "./connections.js";
 import { publicSkills, marketplaceAccount } from "./marketplace.js";
 import { fetchPublicCatalog } from "./public-catalog.js";
@@ -198,6 +199,14 @@ export async function dispatchCommercial(ctx, keyHandlers) {
   if (endpoint === "GET /v1/marketplace") return json({skills:publicSkills()});
   await ensureEnvironment(env);
   switch (endpoint) {
+    case "GET /v1/tools": {
+      await authenticate(request,env,execCtx);
+      return json({tools:toolCatalog(env)});
+    }
+    case "POST /v1/tools/call": {
+      const auth=await authenticate(request,env,execCtx);
+      return runTool({...ctx,auth});
+    }
     case "GET /v1/models": {
       const auth = await authenticate(request, env, execCtx);
       const models = liveLaunch(env) && !(await liveOfferReady(env, auth.tenantId)) ? [] : await modelStatus(env,auth.tenantId);
@@ -278,6 +287,9 @@ export async function dispatchCommercial(ctx, keyHandlers) {
     mode: ["sandbox", "fixture"].includes(paymentMode(env)) ? "test" : "live" };
   const args = { ...ctx, account, auth };
   switch (endpoint) {
+    case "GET /v1/account/tools":
+    case "POST /v1/account/tools":
+    case "DELETE /v1/account/tools": return toolsAccount(args,request.method);
     case "GET /v1/account/connections": return connectionAccount(args,"list");
     case "POST /v1/account/connections/connect": return connectionAccount(args,"connect");
     case "POST /v1/account/connections/complete": return connectionAccount(args,"complete");
