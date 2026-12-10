@@ -14,6 +14,9 @@ export function commercialPage({ page, ar, baseUrl }) {
   const name = formLabel(l("Name", "الاسم"), '<input name="name" type="text" autocomplete="name" maxlength="100">');
   const voice = `<a href="${voiceUrl}">Mizan Voice</a>`;
 
+  // Display-only quote; never used for billing, routing or entitlement.
+  const quote = new Intl.NumberFormat(ar ? "ar-EG" : "en-EG", {style:"currency",currency:"EGP"});
+  const indicative = `<li><strong>GPT-OSS 20B</strong> · ${l("Input", "إدخال")}: ${quote.format(22)} · ${l("Output", "إخراج")}: ${quote.format(45)} · ${l("Indicative, not a binding offer", "سعر استرشادي غير ملزم")}</li>`;
   let body;
   if (page === "home") body = `
 <main>
@@ -23,12 +26,25 @@ export function commercialPage({ page, ar, baseUrl }) {
     "اطلب عرضًا تجريبيًا مدفوعًا بالجنيه المصري. تبدأ الخدمة بعد تسوية الدفع والتحقق من السعة المموّلة.")}</p>
   <p id="status">${l("Checking service status…", "جارٍ التحقق من حالة الخدمة…")}</p>
   <div class="cta"><a class="btn primary" href="${accountUrl}">${l("Customer account", "حساب العميل")}</a>
+  <a class="btn" href="#pricing">${l("View pricing", "شوف الأسعار")}</a>
   <a class="btn" href="#early">${l("Register for early access", "سجّل للوصول المبكر")}</a></div>
 </div></div>
 <section id="pricing"><div class="wrap">
   <h2>${l("Prepaid credits", "الرصيد المدفوع مقدمًا")}</h2>
   <p>${l("Pilot pricing is confirmed in a customer-specific offer. No payment is due during early access.", "يتم تأكيد السعر في عرض خاص بالعميل. التسجيل المبكر لا يتطلب دفعًا.")}</p>
-  <h3>${l("Model prices per million tokens", "أسعار النماذج لكل مليون رمز")}</h3><ul id="models"></ul>
+  <h3>${l("Model prices per million tokens", "أسعار النماذج لكل مليون توكن")}</h3>
+  <p>${l("Indicative launch pricing in Egyptian pounds, separate from funded availability and final offers.", "تسعير إطلاق استرشادي بالجنيه المصري، منفصل عن الإتاحة الفعلية والعرض النهائي.")}</p>
+  <ul id="indicative-models">${indicative}</ul>
+  <ul id="models" hidden></ul>
+  <p class="note">${l("Registration does not require payment. A pilot may use a manual Egyptian mobile wallet after an approved offer; payment instructions appear only in the eligible account.", "التسجيل لا يتطلب دفعًا. قد يتم الدفع التجريبي بمحفظة مصرية بعد اعتماد العرض؛ تظهر تعليمات التحويل فقط للحساب المؤهل.")}</p>
+</div></section>
+<section id="solutions"><div class="wrap">
+  <h2>${l("Solutions for businesses", "حلول للشركات")}</h2>
+  <div class="grid">
+    <article class="card"><h3>${l("Managed AI API", "واجهة ذكاء اصطناعي مُدارة")}</h3><p>${l("OpenAI-compatible text chat, prepaid EGP credits and spending limits. Early access.", "دردشة نصية متوافقة مع OpenAI، رصيد بالجنيه وحدود إنفاق. وصول مبكر.")}</p><a href="#early">${l("Request access", "اطلب الوصول")}</a></article>
+    <article class="card"><h3>${l("Model hosting & customization", "استضافة وتخصيص النماذج")}</h3><p>${l("Request a feasibility assessment for private hosting or fine-tuning. Scope, funding and price must be agreed before delivery.", "اطلب تقييم إمكانية الاستضافة الخاصة أو التدريب المخصص. يتم الاتفاق على النطاق والتمويل والسعر قبل التنفيذ.")}</p><a href="#early">${l("Discuss requirements", "ناقش احتياجاتك")}</a></article>
+    <article class="card"><h3>${l("AI visibility", "ظهور المواقع للذكاء الاصطناعي")}</h3><p>${l("Explore website visibility assessment.", "استكشف تقييم ظهور موقعك للذكاء الاصطناعي.")}</p><a href="/visibility">${l("Learn more", "اعرف المزيد")}</a></article>
+  </div>
 </div></section>
 <section id="early"><div class="wrap">
   <h2>${l("Early access", "الوصول المبكر")}</h2>
@@ -192,8 +208,12 @@ function showStatus(data) {
   if (by("status")) by("status").textContent =
     (data.mode === "fixture" ? t.preview + " · " : data.mode === "sandbox" ? t.sandbox + " · " : "") +
     t.inference + " · " + t[data.inference] + " / " + t.checkout + " · " + t[data.checkout];
+  if (by("indicative-models")) {
+    by("indicative-models").hidden = data.models.length > 0;
+    by("models").hidden = !data.models.length;
+  }
   items("models", data.models.length ? data.models : [null], (li, model) => {
-    li.textContent = model ? model.id + " · " + egp(model.input_micros_per_million / 1e6) + " / " +
+    li.textContent = model ? model.id + " · " + (${ar} ? "إدخال: " : "Input: ") + egp(model.input_micros_per_million / 1e6) + " / " + (${ar} ? "إخراج: " : "Output: ") +
       egp(model.output_micros_per_million / 1e6) + " · " + t[model.available ? "available" : "unavailable"] : t.noModels;
   });
 }
