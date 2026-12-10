@@ -1,3 +1,4 @@
+import { skillMessages } from "./marketplace.js";
 import { currentPeriod, fail, json } from "../lib/http.js";
 import { readMessages } from "../services/ai-api.js";
 import { bodyJson, external, fixture, now, rate, s } from "./shared.js";
@@ -172,7 +173,7 @@ export async function complete({ env, auth, request, requestId, legacy }) {
   const db = env.DB;
   await rate(db, "inference:" + auth.tenantId, 60);
   const body = await bodyJson(request);
-  const messages = readMessages({
+  const requestedMessages = readMessages({
     ...body, messages: Array.isArray(body.messages) ? body.messages.map((message) =>
       message?.role === "developer" ? { ...message, role: "system" } : message) : body.messages,
   });
@@ -202,6 +203,7 @@ export async function complete({ env, auth, request, requestId, legacy }) {
     }
     sampling[field] = value;
   }
+  const messages = readMessages({messages:await skillMessages(db,auth.tenantId,body.mizan_skill,requestedMessages)});
   const encoder = new TextEncoder();
   const inputCeiling = 64 + messages.reduce((sum, message) => sum + encoder.encode(message.content).length + 64, 0);
   if (inputCeiling > model.inputLimit) throw fail(413, "input_too_large", "Input exceeds this model's limit.");
