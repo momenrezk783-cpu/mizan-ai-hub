@@ -14,28 +14,57 @@ export function commercialPage({ page, ar, baseUrl }) {
   const name = formLabel(l("Name", "الاسم"), '<input name="name" type="text" autocomplete="name" maxlength="100">');
   const voice = `<a href="${voiceUrl}">Mizan Voice</a>`;
 
+  // Display-only quote; never used for billing, routing or entitlement.
+  const quote = new Intl.NumberFormat(ar ? "ar-EG" : "en-EG", {style:"currency",currency:"EGP"});
+  const indicative = `<li><strong>GPT-OSS 20B</strong> · ${l("Input", "إدخال")}: ${quote.format(22)} · ${l("Output", "إخراج")}: ${quote.format(45)} · ${l("Rates confirmed with order", "تُؤكد الأسعار عند اعتماد الطلب")}</li>`;
   let body;
   if (page === "home") body = `
 <main>
 <div class="hero"><div class="wrap">
   <h1>${l("Managed AI API for Egypt", "واجهة ذكاء اصطناعي مُدارة لمصر")}</h1>
-  <p class="lead">${l("Request a prepaid pilot offer in Egyptian pounds. Service begins only after payment settles and funded capacity is verified.",
-    "اطلب عرضًا تجريبيًا مدفوعًا بالجنيه المصري. تبدأ الخدمة بعد تسوية الدفع والتحقق من السعة المموّلة.")}</p>
+  <p class="lead">${l("Build with OpenAI-compatible AI models, prepaid Egyptian-pound credits and clear usage limits. Manage your API keys, orders and usage in one account.",
+    "طوّر تطبيقاتك بنماذج ذكاء اصطناعي متوافقة مع OpenAI، ورصيد بالجنيه المصري وحدود استخدام واضحة. أدر مفاتيح API وطلباتك واستهلاكك من حساب واحد.")}</p>
   <p id="status">${l("Checking service status…", "جارٍ التحقق من حالة الخدمة…")}</p>
-  <div class="cta"><a class="btn primary" href="${accountUrl}">${l("Customer account", "حساب العميل")}</a>
-  <a class="btn" href="#early">${l("Register for early access", "سجّل للوصول المبكر")}</a></div>
+  <div class="cta"><a class="btn primary" href="${accountUrl}">${l("Get started", "ابدأ الآن")}</a>
+  <a class="btn" href="#pricing">${l("View pricing", "شوف الأسعار")}</a>
+  <a class="btn" href="#early">${l("Contact sales", "تواصل مع المبيعات")}</a></div>
 </div></div>
 <section id="pricing"><div class="wrap">
   <h2>${l("Prepaid credits", "الرصيد المدفوع مقدمًا")}</h2>
-  <p>${l("Pilot pricing is confirmed in a customer-specific offer. No payment is due during early access.", "يتم تأكيد السعر في عرض خاص بالعميل. التسجيل المبكر لا يتطلب دفعًا.")}</p>
-  <h3>${l("Model prices per million tokens", "أسعار النماذج لكل مليون رمز")}</h3><ul id="models"></ul>
+  <p>${l("Pay in Egyptian pounds. Your order confirms pricing and amount before you transfer funds.", "ادفع بالجنيه المصري. يوضح طلبك السعر والمبلغ قبل تحويل الأموال.")}</p>
+  <h3>${l("Model prices per million tokens", "أسعار النماذج لكل مليون توكن")}</h3>
+  <p>${l("Rates in Egyptian pounds per million tokens. Final rates and model access are confirmed in your order.", "الأسعار بالجنيه المصري لكل مليون توكن. يتم تأكيد السعر النهائي وإتاحة النموذج في طلبك.")}</p>
+  <ul id="indicative-models">${indicative}</ul>
+  <div id="catalog" class="card">
+    <h3>${l("Model catalog", "كتالوج النماذج")}</h3>
+    <label>${l("Search models", "ابحث عن نموذج")}<input id="catalog-search" type="text" placeholder="GPT, Claude, Gemini, DeepSeek…" maxlength="120"></label>
+    <p id="catalog-status" role="status">${l("Loading model prices…", "جارٍ تحميل أسعار النماذج…")}</p>
+    <div style="overflow-x:auto"><table><thead><tr><th>${l("Model", "النموذج")}</th><th>${l("Input / 1M", "إدخال / مليون")}</th><th>${l("Output / 1M", "إخراج / مليون")}</th></tr></thead><tbody id="catalog-rows"></tbody></table></div>
+    <div class="cta"><button id="catalog-prev" class="btn" type="button" disabled>${l("Previous", "السابق")}</button><button id="catalog-next" class="btn" type="button" disabled>${l("Next", "التالي")}</button></div>
+    <p class="note">${l("Catalog prices are quotes; access is confirmed with your order. Other billing units require a separate quote.", "أسعار الكتالوج عروض سعر؛ يتم تأكيد الإتاحة مع طلبك. وحدات المحاسبة الأخرى تحتاج عرض سعر منفصل.")}</p>
+  </div>
+  <ul id="models" hidden></ul>
+  <div class="grid">
+    <article class="card"><h3>${l("1. Create an account", "١. أنشئ حسابك")}</h3><p>${l("Sign in with your email and confirm your order.", "سجّل دخولك ببريدك وأكّد طلبك.")}</p></article>
+    <article class="card"><h3>${l("2. Pay in EGP", "٢. ادفع بالجنيه")}</h3><p>${l("Follow the wallet instructions in your account when payment is available and submit the transfer reference.", "اتبع تعليمات المحفظة داخل حسابك عند إتاحة الدفع وأرسل رقم العملية.")}</p></article>
+    <article class="card"><h3>${l("3. Activate your API", "٣. فعّل واجهة API")}</h3><p>${l("Target activation: 15–30 minutes after payment confirmation, subject to provider readiness. Use the models enabled for your order.", "الوقت المستهدف للتفعيل: ١٥–٣٠ دقيقة بعد تأكيد الدفع، حسب جاهزية المزود. استخدم النماذج المفعّلة لطلبك.")}</p></article>
+  </div>
+  <p class="note">${l("Create your account at no charge. Egyptian mobile wallet payment instructions appear in your account when your order is ready for payment.", "أنشئ حسابك دون رسوم. تظهر تعليمات الدفع بالمحفظة المصرية داخل حسابك عندما يصبح طلبك جاهزًا للدفع.")}</p>
+</div></section>
+<section id="solutions"><div class="wrap">
+  <h2>${l("Solutions for businesses", "حلول للشركات")}</h2>
+  <div class="grid">
+    <article class="card"><h3>${l("Managed AI API", "واجهة ذكاء اصطناعي مُدارة")}</h3><p>${l("OpenAI-compatible text chat, prepaid EGP credits and spending limits.", "دردشة نصية متوافقة مع OpenAI، رصيد بالجنيه وحدود إنفاق.")}</p><a href="${accountUrl}">${l("Create an account", "أنشئ حسابًا")}</a></article>
+    <article class="card"><h3>${l("Model hosting & customization", "استضافة وتخصيص النماذج")}</h3><p>${l("Request a feasibility assessment for private hosting or fine-tuning. Scope, funding and price must be agreed before delivery.", "اطلب تقييم إمكانية الاستضافة الخاصة أو التدريب المخصص. يتم الاتفاق على النطاق والتمويل والسعر قبل التنفيذ.")}</p><a href="#early">${l("Discuss requirements", "ناقش احتياجاتك")}</a></article>
+    <article class="card"><h3>${l("AI visibility", "ظهور المواقع للذكاء الاصطناعي")}</h3><p>${l("Explore website visibility assessment.", "استكشف تقييم ظهور موقعك للذكاء الاصطناعي.")}</p><a href="/visibility">${l("Learn more", "اعرف المزيد")}</a></article>
+  </div>
 </div></section>
 <section id="early"><div class="wrap">
-  <h2>${l("Early access", "الوصول المبكر")}</h2>
-  <p>${l("Leave your email for launch updates.", "اترك بريدك لتصلك تحديثات الإطلاق.")}</p>
+  <h2>${l("Contact sales", "تواصل مع المبيعات")}</h2>
+  <p>${l("Leave your email to discuss an order or a business solution.", "اترك بريدك للتواصل بشأن طلبك أو حلول الشركات.")}</p>
   <form class="stack" id="early-form">${name}${email}
     <label><input name="voice" type="checkbox"> ${l("I’m also interested in Mizan Voice", "أرغب أيضًا في معرفة المزيد عن Mizan Voice")}</label>
-    ${button(l("Register", "سجّل"))}
+    ${button(l("Send enquiry", "أرسل طلبك"))}
   </form>
 </div></section>
 <section><div class="wrap"><h2>Mizan Voice</h2><p>${l("Explore managed voice services from Mizan.", "اكتشف خدمات الصوت المُدارة من ميزان.")}</p>${voice}</div></section>
@@ -68,14 +97,14 @@ curl ${esc(baseUrl)}/v1/chat/completions \\
 <div class="hero"><div class="wrap">
   <h1>${l("Customer account", "حساب العميل")}</h1>
   <p id="status">${l("Checking service status…", "جارٍ التحقق من حالة الخدمة…")}</p>
-  <form class="stack" id="login" hidden>${name}${email}
+  <form class="stack" id="login">${name}${email}
     <details><summary>${l("Link an existing Hub account", "اربط حساب ميزان الحالي")}</summary>
     ${formLabel(l("Existing API key", "مفتاح API الحالي"), '<input name="legacy_key" type="password" autocomplete="off">')}</details>
     ${button(l("Email me a sign-in link", "أرسل رابط تسجيل الدخول"))}
   </form>
   <button class="btn primary" id="verify" hidden>${l("Verify and sign in", "أكّد البريد وسجّل الدخول")}</button>
   <div id="dashboard" hidden>
-    <p id="identity"></p><p id="wallet"></p><div id="launch-offer" hidden><h2>${l("Pilot offer and activation", "العرض التجريبي والتفعيل")}</h2><p id="launch-detail"></p><button class="btn" id="launch-accept" hidden>${l("Accept offer and terms", "قبول العرض والشروط")}</button> <button class="btn" id="launch-cancel" hidden>${l("Cancel / request refund", "إلغاء / طلب استرداد")}</button><form class="stack" id="wallet-report" hidden><p id="wallet-instructions"></p>${formLabel(l("Transfer reference","رقم العملية"), '<input name="reference" maxlength="100" required>')}${button(l("Report transfer for review","إرسال رقم العملية للمراجعة"))}</form></div>
+    <p id="identity"></p><p id="wallet"></p><div id="launch-offer" hidden><h2>${l("Order and activation", "الطلب والتفعيل")}</h2><p id="launch-detail"></p><p class="note">${l("Target activation: 15–30 minutes after payment confirmation, subject to provider readiness.", "الوقت المستهدف للتفعيل: ١٥–٣٠ دقيقة بعد تأكيد الدفع، حسب جاهزية المزود.")}</p><button class="btn" id="launch-accept" hidden>${l("Confirm order and terms", "تأكيد الطلب والشروط")}</button> <button class="btn" id="launch-cancel" hidden>${l("Cancel / request refund", "إلغاء / طلب استرداد")}</button><form class="stack" id="wallet-report" hidden><p id="wallet-instructions"></p>${formLabel(l("Transfer reference","رقم العملية"), '<input name="reference" maxlength="100" required>')}${button(l("Report transfer for review","إرسال رقم العملية للمراجعة"))}</form></div>
     <form class="stack" id="limit">${formLabel(l("Monthly spending limit in EGP", "سقف الإنفاق الشهري بالجنيه"), amount)}
     ${button(l("Save limit", "احفظ الحد"))}</form>
     <button class="btn" id="logout">${l("Sign out", "سجّل الخروج")}</button>
@@ -83,7 +112,9 @@ curl ${esc(baseUrl)}/v1/chat/completions \\
 </div></div>
 <div id="data" hidden>
   <section><div class="wrap">
-    <h2>${l("Top-ups and invoices", "شحن الرصيد والفواتير")}</h2>
+    <h2>${l("Payments, credits and invoices", "المدفوعات والرصيد والفواتير")}</h2>
+    <a class="btn" href="#support">${l("Request an order or contact support", "اطلب خدمة أو تواصل مع الدعم")}</a>
+    <p id="payment-info">${l("Egyptian mobile wallet · EGP. Payment instructions will appear here when your order is payable.", "محفظة إلكترونية مصرية · بالجنيه. تظهر تعليمات الدفع عندما يصبح طلبك جاهزًا للدفع.")}</p>
     <form class="stack" id="topup" hidden>
       ${formLabel(l("Top-up in EGP (25–499)", "الشحن بالجنيه المصري (٢٥–٤٩٩)"), amount)}
       <div class="cta">${packages.map((p) => p / 100).map((n) => `<button class="btn package" type="button" value="${n}">EGP ${n}</button>`).join("")}</div>
@@ -128,7 +159,16 @@ curl ${esc(baseUrl)}/v1/chat/completions \\
     verify: l("Open fixture verification link", "افتح رابط التأكيد التجريبي"),
     fixtureLink: l("Fixture sign-in link ready.", "رابط تسجيل الدخول التجريبي جاهز."),
     invoice: l("Download invoice", "نزّل الفاتورة"), pay: l("Resume checkout", "تابع الدفع"),
-    noModels: l("No model pricing is published yet.", "لم تُنشر أسعار النماذج بعد."),
+    quoteRequired: l("Request quote", "اطلب سعرًا"),
+    catalogFailed: l("Could not load the full catalog. The reference price above is not a current quote.", "تعذر تحميل الكتالوج الكامل. السعر المرجعي أعلاه ليس عرض سعر حاليًا."),
+    catalogCount: l("Models", "نموذج"),
+    noMatches: l("No matching models.", "لا توجد نماذج مطابقة."),
+    noModels: l("Your model access is confirmed with your order.", "يتم تأكيد النماذج المتاحة لك عند اعتماد طلبك."),
+    orderActivation: l("Model access is activated per order", "يتم تفعيل النماذج لكل طلب"),
+    paymentPending: l("Payment instructions appear with an approved order", "تظهر تعليمات الدفع عند اعتماد الطلب"),
+    paymentReady: l("Your wallet payment instructions are ready below.", "تعليمات الدفع بالمحفظة جاهزة بالأسفل."),
+    statusUnknown: l("Service status temporarily unavailable.", "حالة الخدمة غير متاحة مؤقتًا."),
+    orderHelp: l("Request an order or ask about your activation.", "اطلب خدمة أو استفسر عن التفعيل."),
     charged: l("Charged", "المبلغ المخصوم"), copy: l("Copy this key now. It is shown once.", "انسخ المفتاح الآن، فهو يُعرض مرة واحدة."),
     ready: l("Queued", "في قائمة الانتظار"),
     running: l("Sending", "جارٍ الإرسال"),
@@ -191,13 +231,47 @@ function items(target, values, render) {
 function showStatus(data) {
   if (by("status")) by("status").textContent =
     (data.mode === "fixture" ? t.preview + " · " : data.mode === "sandbox" ? t.sandbox + " · " : "") +
-    t.inference + " · " + t[data.inference] + " / " + t.checkout + " · " + t[data.checkout];
+    (data.inference === "available" ? t.inference + " · " + t.available : t.orderActivation) + " / " + (data.checkout === "available" || data.manual_wallet ? t.checkout + " · " + t.available : t.paymentPending);
+  if (by("indicative-models")) {
+    if (!by("catalog")) by("indicative-models").hidden = data.models.length > 0;
+    by("models").hidden = !data.models.length;
+  }
   items("models", data.models.length ? data.models : [null], (li, model) => {
-    li.textContent = model ? model.id + " · " + egp(model.input_micros_per_million / 1e6) + " / " +
+    li.textContent = model ? model.id + " · " + (${ar} ? "إدخال: " : "Input: ") + egp(model.input_micros_per_million / 1e6) + " / " + (${ar} ? "إخراج: " : "Output: ") +
       egp(model.output_micros_per_million / 1e6) + " · " + t[model.available ? "available" : "unavailable"] : t.noModels;
   });
 }
 const locale = ${JSON.stringify(ar ? "ar" : "en")};
+let catalogModels = [], catalogPage = 0;
+function renderCatalog() {
+  const q = by("catalog-search").value.trim().toLowerCase();
+  const filtered = catalogModels.filter(m => (m.name + " " + m.id).toLowerCase().includes(q));
+  const size = 25;
+  const count = Math.ceil(filtered.length / size);
+  catalogPage = Math.max(0, Math.min(catalogPage, count-1));
+  by("catalog-status").textContent = filtered.length ? filtered.length + " " + t.catalogCount + " · " + (catalogPage+1) + "/" + count : t.noMatches;
+  by("catalog-prev").disabled = catalogPage === 0;
+  by("catalog-next").disabled = catalogPage+1 >= count;
+  by("catalog-rows").replaceChildren(...filtered.slice(catalogPage*size,(catalogPage+1)*size).map(m=>{
+    const row = document.createElement("tr");
+    for (const value of [m.name + " · " + m.id,
+      m.text_token_quote ? egp(m.input_micros_per_million/1e6) : t.quoteRequired,
+      m.text_token_quote ? egp(m.output_micros_per_million/1e6) : t.quoteRequired]) {
+      const td = document.createElement("td"); td.textContent = value; row.append(td);
+    }
+    return row;
+  }));
+}
+if (by("catalog")) {
+  by("catalog-search").addEventListener("input",()=>{catalogPage=0;renderCatalog();});
+  by("catalog-prev").addEventListener("click",()=>{catalogPage--;renderCatalog();});
+  by("catalog-next").addEventListener("click",()=>{catalogPage++;renderCatalog();});
+  api("/v1/catalog").then(data=>{
+    catalogModels=data.models;
+    by("indicative-models").hidden=true;
+    renderCatalog();
+  }).catch(()=>{by("catalog-status").textContent=t.catalogFailed;});
+}
 attach("early-form", async (data, form) => {
   await api("/v1/early-access", "POST", { ...data, locale, voice: data.voice === "on" });
   form.reset(); msg(t.received);
@@ -274,15 +348,22 @@ attach("topup", async (data) => {
   else { await refresh(); msg(t[result.state] ?? result.state); }
 });
 async function refresh() {
-  const status = await api("/v1/status");
-  showStatus(status);
-  if (!by("dashboard")) return;
+  if (!by("dashboard")) {
+    try { showStatus(await api("/v1/status")); }
+    catch { by("status").textContent = t.statusUnknown; }
+    return;
+  }
   let data;
   try { data = await api("/v1/account"); }
   catch (error) {
     if (error.status !== 401) throw error;
-    by("login").hidden = false; return;
+    by("login").hidden = false;
+    by("dashboard").hidden = by("data").hidden = true;
+    try { showStatus(await api("/v1/status")); }
+    catch { by("status").textContent = t.statusUnknown; }
+    return;
   }
+  showStatus(data);
   by("dashboard").hidden = by("data").hidden = false;
   by("login").hidden = true;
   by("identity").textContent = data.account.email + " · " + t[data.account.activation];
@@ -293,9 +374,14 @@ async function refresh() {
   by("topup").hidden = data.processors.length === 0;
   offer = data.launch_offer;
   const manual = data.manual_wallet;
+  by("payment-info").textContent = manual ? t.paymentReady : t.paymentPending + " · " + t.orderHelp;
   by("wallet-report").hidden = !manual;
   if(manual) by("wallet-instructions").textContent = (locale==="ar" ? "حوّل المبلغ المحدد مرة واحدة إلى المحفظة التالية، ثم أرسل رقم العملية. لا يتم تفعيل الخدمة قبل المراجعة وتوفير السعة: " : manual.message+" Wallet: ") + manual.number + " · " + egp(manual.amount_piastres/100);
   by("launch-offer").hidden = !offer;
+  if (!offer) {
+    by("topup").elements.amount.readOnly = false;
+    document.querySelectorAll(".package").forEach(button=>button.hidden=false);
+  }
   if (offer) {
     const states = locale === "ar" ? {offered:"عرض",payment_pending:"بانتظار الدفع",verified_payment:"تم التحقق من الدفع",capacity_pending:"بانتظار السعة",provider_activation:"جارٍ تفعيل المزوّد",service_ready:"الخدمة جاهزة",refund_requested:"طلب استرداد",cancelled:"ملغى",expired:"منتهي",suspended:"موقوف",refunded:"تم الاسترداد",under_review:"قيد المراجعة"} : {};
     const terms = locale === "ar" ? "الدفع لا يفعّل الخدمة. يتم توفير السعة بعد تسوية الأموال. عند فشل التفعيل أو إلغائه قبل الاستخدام، اطلب استردادًا كاملًا من الدعم. الاستخدام محدود. لكل عميل دورة ممولة مستقلة، وتنتهي السعة خلال سبعة أيام من توفيرها دون تجديد تلقائي. تتم مراجعة الرصيد غير المستخدم وأي استرداد مستحق يدويًا." : offer.terms;

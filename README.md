@@ -21,6 +21,7 @@ The checked-in Worker configuration runs in early-access mode. Follow the [comme
 | GET | `/health` | Worker liveness |
 | GET | `/v1/status` | Current model and checkout availability |
 | GET | `/v1/services`, `/v1/pricing` | Catalog and EGP pricing |
+| GET | `/v1/catalog` | Public OpenRouter model discovery and indicative EGP text-token quotes (not an entitlement) |
 | POST | `/v1/early-access` | Register for early access from the website |
 | POST | `/v1/account/login` | Request a verification or sign-in link |
 | GET | `/v1/models` | List available models using a Hub API key |
@@ -30,3 +31,7 @@ The checked-in Worker configuration runs in early-access mode. Follow the [comme
 | GET | `/v1/admin/commercial/overview` | Credit, payment and integration reconciliation summary |
 
 Customers create and revoke API keys from a verified browser session. The dashboard at `/account` shows credit balances, top-ups, invoices, usage, limits and support requests. `/docs?lang=ar` and `/docs` cover the Arabic and English API workflows.
+
+## Public model pricing
+
+The public catalog reads OpenRouter model metadata without credentials or inference. Policy `egp-v1` uses a planning FX rate of EGP 60/USD, an input multiplier of 2.10 and an output multiplier of 2.05, rounded upward to whole EGP for prices at least EGP 1 per million tokens, otherwise to piastres. At the prior reference rates of USD 0.17/0.36 per million, the result is EGP 22/45. Actual provider prices can change. Dynamic, conditional, non-text and separately charged models require an individual quote. Quotes do not change the configured billing catalog, paid entitlements, provider limits or wallet state. The owner must approve FX, margins and route-specific worst-case costs before offering any additional model for paid inference.
