@@ -16,42 +16,47 @@ export function commercialPage({ page, ar, baseUrl }) {
 
   // Display-only quote; never used for billing, routing or entitlement.
   const quote = new Intl.NumberFormat(ar ? "ar-EG" : "en-EG", {style:"currency",currency:"EGP"});
-  const indicative = `<li><strong>GPT-OSS 20B</strong> · ${l("Input", "إدخال")}: ${quote.format(22)} · ${l("Output", "إخراج")}: ${quote.format(45)} · ${l("Indicative, not a binding offer", "سعر استرشادي غير ملزم")}</li>`;
+  const indicative = `<li><strong>GPT-OSS 20B</strong> · ${l("Input", "إدخال")}: ${quote.format(22)} · ${l("Output", "إخراج")}: ${quote.format(45)} · ${l("Rates confirmed with order", "تُؤكد الأسعار عند اعتماد الطلب")}</li>`;
   let body;
   if (page === "home") body = `
 <main>
 <div class="hero"><div class="wrap">
   <h1>${l("Managed AI API for Egypt", "واجهة ذكاء اصطناعي مُدارة لمصر")}</h1>
-  <p class="lead">${l("Request a prepaid pilot offer in Egyptian pounds. Service begins only after payment settles and funded capacity is verified.",
-    "اطلب عرضًا تجريبيًا مدفوعًا بالجنيه المصري. تبدأ الخدمة بعد تسوية الدفع والتحقق من السعة المموّلة.")}</p>
+  <p class="lead">${l("Build with OpenAI-compatible AI models, prepaid Egyptian-pound credits and clear usage limits. Manage your API keys, orders and usage in one account.",
+    "طوّر تطبيقاتك بنماذج ذكاء اصطناعي متوافقة مع OpenAI، ورصيد بالجنيه المصري وحدود استخدام واضحة. أدر مفاتيح API وطلباتك واستهلاكك من حساب واحد.")}</p>
   <p id="status">${l("Checking service status…", "جارٍ التحقق من حالة الخدمة…")}</p>
-  <div class="cta"><a class="btn primary" href="${accountUrl}">${l("Customer account", "حساب العميل")}</a>
+  <div class="cta"><a class="btn primary" href="${accountUrl}">${l("Get started", "ابدأ الآن")}</a>
   <a class="btn" href="#pricing">${l("View pricing", "شوف الأسعار")}</a>
-  <a class="btn" href="#early">${l("Register for early access", "سجّل للوصول المبكر")}</a></div>
+  <a class="btn" href="#early">${l("Contact sales", "تواصل مع المبيعات")}</a></div>
 </div></div>
 <section id="pricing"><div class="wrap">
   <h2>${l("Prepaid credits", "الرصيد المدفوع مقدمًا")}</h2>
-  <p>${l("Pilot pricing is confirmed in a customer-specific offer. No payment is due during early access.", "يتم تأكيد السعر في عرض خاص بالعميل. التسجيل المبكر لا يتطلب دفعًا.")}</p>
+  <p>${l("Pay in Egyptian pounds. Your order confirms pricing and amount before you transfer funds.", "ادفع بالجنيه المصري. يوضح طلبك السعر والمبلغ قبل تحويل الأموال.")}</p>
   <h3>${l("Model prices per million tokens", "أسعار النماذج لكل مليون توكن")}</h3>
-  <p>${l("Indicative launch pricing in Egyptian pounds, separate from funded availability and final offers.", "تسعير إطلاق استرشادي بالجنيه المصري، منفصل عن الإتاحة الفعلية والعرض النهائي.")}</p>
+  <p>${l("Rates in Egyptian pounds per million tokens. Final rates and model access are confirmed in your order.", "الأسعار بالجنيه المصري لكل مليون توكن. يتم تأكيد السعر النهائي وإتاحة النموذج في طلبك.")}</p>
   <ul id="indicative-models">${indicative}</ul>
   <ul id="models" hidden></ul>
-  <p class="note">${l("Registration does not require payment. A pilot may use a manual Egyptian mobile wallet after an approved offer; payment instructions appear only in the eligible account.", "التسجيل لا يتطلب دفعًا. قد يتم الدفع التجريبي بمحفظة مصرية بعد اعتماد العرض؛ تظهر تعليمات التحويل فقط للحساب المؤهل.")}</p>
+  <div class="grid">
+    <article class="card"><h3>${l("1. Create an account", "١. أنشئ حسابك")}</h3><p>${l("Sign in with your email and confirm your order.", "سجّل دخولك ببريدك وأكّد طلبك.")}</p></article>
+    <article class="card"><h3>${l("2. Pay in EGP", "٢. ادفع بالجنيه")}</h3><p>${l("Follow the wallet instructions in your account when payment is available and submit the transfer reference.", "اتبع تعليمات المحفظة داخل حسابك عند إتاحة الدفع وأرسل رقم العملية.")}</p></article>
+    <article class="card"><h3>${l("3. Activate your API", "٣. فعّل واجهة API")}</h3><p>${l("Target activation: 15–30 minutes after payment confirmation, subject to provider readiness. Use the models enabled for your order.", "الوقت المستهدف للتفعيل: ١٥–٣٠ دقيقة بعد تأكيد الدفع، حسب جاهزية المزود. استخدم النماذج المفعّلة لطلبك.")}</p></article>
+  </div>
+  <p class="note">${l("Create your account at no charge. Egyptian mobile wallet payment instructions appear in your account when your order is ready for payment.", "أنشئ حسابك دون رسوم. تظهر تعليمات الدفع بالمحفظة المصرية داخل حسابك عندما يصبح طلبك جاهزًا للدفع.")}</p>
 </div></section>
 <section id="solutions"><div class="wrap">
   <h2>${l("Solutions for businesses", "حلول للشركات")}</h2>
   <div class="grid">
-    <article class="card"><h3>${l("Managed AI API", "واجهة ذكاء اصطناعي مُدارة")}</h3><p>${l("OpenAI-compatible text chat, prepaid EGP credits and spending limits. Early access.", "دردشة نصية متوافقة مع OpenAI، رصيد بالجنيه وحدود إنفاق. وصول مبكر.")}</p><a href="#early">${l("Request access", "اطلب الوصول")}</a></article>
+    <article class="card"><h3>${l("Managed AI API", "واجهة ذكاء اصطناعي مُدارة")}</h3><p>${l("OpenAI-compatible text chat, prepaid EGP credits and spending limits.", "دردشة نصية متوافقة مع OpenAI، رصيد بالجنيه وحدود إنفاق.")}</p><a href="${accountUrl}">${l("Create an account", "أنشئ حسابًا")}</a></article>
     <article class="card"><h3>${l("Model hosting & customization", "استضافة وتخصيص النماذج")}</h3><p>${l("Request a feasibility assessment for private hosting or fine-tuning. Scope, funding and price must be agreed before delivery.", "اطلب تقييم إمكانية الاستضافة الخاصة أو التدريب المخصص. يتم الاتفاق على النطاق والتمويل والسعر قبل التنفيذ.")}</p><a href="#early">${l("Discuss requirements", "ناقش احتياجاتك")}</a></article>
     <article class="card"><h3>${l("AI visibility", "ظهور المواقع للذكاء الاصطناعي")}</h3><p>${l("Explore website visibility assessment.", "استكشف تقييم ظهور موقعك للذكاء الاصطناعي.")}</p><a href="/visibility">${l("Learn more", "اعرف المزيد")}</a></article>
   </div>
 </div></section>
 <section id="early"><div class="wrap">
-  <h2>${l("Early access", "الوصول المبكر")}</h2>
-  <p>${l("Leave your email for launch updates.", "اترك بريدك لتصلك تحديثات الإطلاق.")}</p>
+  <h2>${l("Contact sales", "تواصل مع المبيعات")}</h2>
+  <p>${l("Leave your email to discuss an order or a business solution.", "اترك بريدك للتواصل بشأن طلبك أو حلول الشركات.")}</p>
   <form class="stack" id="early-form">${name}${email}
     <label><input name="voice" type="checkbox"> ${l("I’m also interested in Mizan Voice", "أرغب أيضًا في معرفة المزيد عن Mizan Voice")}</label>
-    ${button(l("Register", "سجّل"))}
+    ${button(l("Send enquiry", "أرسل طلبك"))}
   </form>
 </div></section>
 <section><div class="wrap"><h2>Mizan Voice</h2><p>${l("Explore managed voice services from Mizan.", "اكتشف خدمات الصوت المُدارة من ميزان.")}</p>${voice}</div></section>
@@ -91,7 +96,7 @@ curl ${esc(baseUrl)}/v1/chat/completions \\
   </form>
   <button class="btn primary" id="verify" hidden>${l("Verify and sign in", "أكّد البريد وسجّل الدخول")}</button>
   <div id="dashboard" hidden>
-    <p id="identity"></p><p id="wallet"></p><div id="launch-offer" hidden><h2>${l("Pilot offer and activation", "العرض التجريبي والتفعيل")}</h2><p id="launch-detail"></p><button class="btn" id="launch-accept" hidden>${l("Accept offer and terms", "قبول العرض والشروط")}</button> <button class="btn" id="launch-cancel" hidden>${l("Cancel / request refund", "إلغاء / طلب استرداد")}</button><form class="stack" id="wallet-report" hidden><p id="wallet-instructions"></p>${formLabel(l("Transfer reference","رقم العملية"), '<input name="reference" maxlength="100" required>')}${button(l("Report transfer for review","إرسال رقم العملية للمراجعة"))}</form></div>
+    <p id="identity"></p><p id="wallet"></p><div id="launch-offer" hidden><h2>${l("Order and activation", "الطلب والتفعيل")}</h2><p id="launch-detail"></p><p class="note">${l("Target activation: 15–30 minutes after payment confirmation, subject to provider readiness.", "الوقت المستهدف للتفعيل: ١٥–٣٠ دقيقة بعد تأكيد الدفع، حسب جاهزية المزود.")}</p><button class="btn" id="launch-accept" hidden>${l("Confirm order and terms", "تأكيد الطلب والشروط")}</button> <button class="btn" id="launch-cancel" hidden>${l("Cancel / request refund", "إلغاء / طلب استرداد")}</button><form class="stack" id="wallet-report" hidden><p id="wallet-instructions"></p>${formLabel(l("Transfer reference","رقم العملية"), '<input name="reference" maxlength="100" required>')}${button(l("Report transfer for review","إرسال رقم العملية للمراجعة"))}</form></div>
     <form class="stack" id="limit">${formLabel(l("Monthly spending limit in EGP", "سقف الإنفاق الشهري بالجنيه"), amount)}
     ${button(l("Save limit", "احفظ الحد"))}</form>
     <button class="btn" id="logout">${l("Sign out", "سجّل الخروج")}</button>
@@ -99,7 +104,8 @@ curl ${esc(baseUrl)}/v1/chat/completions \\
 </div></div>
 <div id="data" hidden>
   <section><div class="wrap">
-    <h2>${l("Top-ups and invoices", "شحن الرصيد والفواتير")}</h2>
+    <h2>${l("Payments, credits and invoices", "المدفوعات والرصيد والفواتير")}</h2>
+    <p id="payment-info">${l("Egyptian mobile wallet · EGP. Payment instructions will appear here when your order is payable.", "محفظة إلكترونية مصرية · بالجنيه. تظهر تعليمات الدفع عندما يصبح طلبك جاهزًا للدفع.")}</p>
     <form class="stack" id="topup" hidden>
       ${formLabel(l("Top-up in EGP (25–499)", "الشحن بالجنيه المصري (٢٥–٤٩٩)"), amount)}
       <div class="cta">${packages.map((p) => p / 100).map((n) => `<button class="btn package" type="button" value="${n}">EGP ${n}</button>`).join("")}</div>
