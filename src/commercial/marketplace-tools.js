@@ -1,0 +1,106 @@
+import { fail,json } from "../lib/http.js";
+import { bodyJson,id,now,rate,s } from "./shared.js";
+import { connectionConfig,privateMatch } from "./connections.js";
+
+const toolDefs=Object.freeze([
+ {id:"text-stats",provider:"native",version:"1",name:"Text statistics",name_ar:"إحصاءات النص",description:"Count characters, UTF-8 bytes and words.",description_ar:"احسب الحروف والبايتات والكلمات."},
+ {id:"json-format",provider:"native",version:"1",name:"Format JSON",name_ar:"تنسيق JSON",description:"Validate and format JSON text.",description_ar:"تحقق من JSON ونسّقه."},
+ {id:"gmail-profile",provider:"composio",name:"Gmail profile",name_ar:"ملف Gmail",description:"Read the connected mailbox profile only.",description_ar:"اقرأ معلومات صندوق البريد المتصل فقط."},
+].map(Object.freeze));
+function externalVersion(env){
+ const v=env.COMPOSIO_GMAIL_PROFILE_VERSION;
+ const limit=Number(env.COMPOSIO_TOOL_DAILY_LIMIT);
+ return env.COMPOSIO_TOOLS_ENABLED==="true" && connectionConfig(env).gmail &&
+   typeof v==="string" && /^\d{8}_\d{2}$/.test(v) && v!=="00000000_00" &&
+   Number.isSafeInteger(limit)&&limit>0&&limit<=1000?v:null;
+}
+export function toolCatalog(env){
+ return toolDefs.map(t=>{
+   const version=t.provider==="native"?t.version:externalVersion(env);
+   return {...t,version,enabled:!!version,read_only:true};
+ });
+}
+function selected(env,id){
+ const t=toolCatalog(env).find(t=>t.id===id);
+ if(!t)throw fail(404,"tool_not_found","Tool not found.");
+ if(!t.enabled)throw fail(503,"tool_unavailable","Tool is not available.");
+ return t;
+}
+async function granted(db,tenantId){
+ const {results}=await s(db,"SELECT tool_id,version FROM marketplace_tool_grants WHERE tenant_id=?",tenantId).all();
+ return results;
+}
+export async function toolsAccount({env,account,request},method){
+ const db=env.DB, tenantId=account.id;
+ if(method!=="GET"){
+   await rate(db,"tool-grants:"+tenantId,20,60);
+   const body=await bodyJson(request,2048);
+   if(method==="DELETE"){
+     if(!toolDefs.some(t=>t.id===body.tool_id))throw fail(404,"tool_not_found","Tool not found.");
+     await s(db,"DELETE FROM marketplace_tool_grants WHERE tenant_id=? AND tool_id=?",tenantId,body.tool_id).run();
+   }else{
+     const t=selected(env,body.tool_id);
+     await s(db,"INSERT INTO marketplace_tool_grants(tenant_id,tool_id,version,granted_at) VALUES(?,?,?,?) ON CONFLICT(tenant_id,tool_id) DO UPDATE SET version=excluded.version,granted_at=excluded.granted_at",tenantId,t.id,t.version,now()).run();
+   }
+ }
+ const grants=await granted(db,tenantId);
+ return json({tools:toolCatalog(env).map(t=>({...t,granted:grants.some(g=>g.tool_id===t.id&&g.version===t.version)}))});
+}
+export function runNative(tool,args){
+ if(!args||typeof args!=="object"||Array.isArray(args)||typeof args.text!=="string"||args.text.length>6000||
+    Object.keys(args).some(k=>k!=="text"))throw fail(400,"invalid_tool_args","Provide text up to 6000 characters.");
+ if(tool==="text-stats")return {characters:[...args.text].length,utf8_bytes:new TextEncoder().encode(args.text).length,words:args.text.trim()?args.text.trim().split(/\s+/u).length:0};
+ if(tool==="json-format"){
+   try{return {formatted:JSON.stringify(JSON.parse(args.text),null,2)};}catch{throw fail(400,"invalid_json","Invalid JSON text.");}
+ }
+ throw fail(404,"tool_not_found","Tool not found.");
+}
+async function providerCall(env,path,method,body,fetcher){
+ const r=await fetcher("https://backend.composio.dev/api/v3.1"+path,{method,headers:{"x-api-key":env.COMPOSIO_API_KEY,"content-type":"application/json",accept:"application/json"},
+   redirect:"error",signal:AbortSignal.timeout(10000),...(body?{body:JSON.stringify(body)}:{})});
+ if(!r.ok)throw Error("Provider request failed");
+ return r.json();
+}
+export async function runTool({env,auth,request},fetcher=fetch){
+ const db=env.DB,tenantId=auth.tenantId;
+ const body=await bodyJson(request,20000), t=selected(env,body.tool_id);
+ const grant=await s(db,"SELECT version FROM marketplace_tool_grants WHERE tenant_id=? AND tool_id=?",tenantId,t.id).first();
+ if(grant?.version!==t.version)throw fail(403,"tool_not_granted","Enable this version in your customer account first.");
+ const external=t.provider==="composio";
+ if(external&&(!/^[a-zA-Z0-9_-]{3,150}$/.test(body.connected_account_id||"")||
+   !body.arguments||typeof body.arguments!=="object"||Array.isArray(body.arguments)||Object.keys(body.arguments).length))
+   throw fail(400,"invalid_tool_args","Select your connected Gmail account and use empty arguments.");
+ await rate(db,"tool-calls:"+tenantId,30,60);
+ const runId=id("tool_"),ts=now(),day=Math.floor(ts/86400);
+ const limit=external?Number(env.COMPOSIO_TOOL_DAILY_LIMIT):100000;
+ // Reserve a slot before touching the provider. Count started, failed and uncertain attempts too.
+ const receipt=await s(db,`INSERT INTO marketplace_tool_runs(id,tenant_id,tool_id,version,provider,day,status,created_at)
+ SELECT ?,?,?,?,?,?,'started',? WHERE
+ (SELECT COUNT(*) FROM marketplace_tool_runs WHERE provider=? AND day=?)<?
+ AND (SELECT COUNT(*) FROM marketplace_tool_runs WHERE provider=? AND day=? AND tenant_id=?)<?
+ AND EXISTS(SELECT 1 FROM marketplace_tool_grants WHERE tenant_id=? AND tool_id=? AND version=?)
+ RETURNING id`,runId,tenantId,t.id,t.version,t.provider,day,ts,t.provider,day,limit,t.provider,day,tenantId,external?Math.min(limit,20):500,tenantId,t.id,t.version).first();
+ if(!receipt)throw fail(429,"tool_limit","Tool execution limit reached or permission changed.");
+ let status="failed", result;
+ try{
+   if(!external)result=runNative(t.id,body.arguments);
+   else{
+     const accountId=body.connected_account_id;
+     const item=await providerCall(env,"/connected_accounts/"+encodeURIComponent(accountId),"GET",null,fetcher);
+     if(!privateMatch(item,tenantId,connectionConfig(env))||item.id!==accountId||item.toolkit.slug.toLowerCase()!=="gmail"||item.status!=="ACTIVE")throw fail(403,"connection_not_verified","Active connection ownership was not verified.");
+     status="uncertain";
+     const data=await providerCall(env,"/tools/execute/GMAIL_GET_PROFILE","POST",{connected_account_id:accountId,user_id:"mizan-hub:"+tenantId,version:t.version,arguments:{}},fetcher);
+     if(data.successful!==true){status="failed";throw fail(502,"tool_failed","Provider rejected the tool call.");}
+     const p=data.data?.response??data.data;
+     if(typeof p?.emailAddress!=="string")throw fail(502,"invalid_tool_result","Provider returned an unexpected profile.");
+     result={emailAddress:p.emailAddress,messagesTotal:p.messagesTotal??null,threadsTotal:p.threadsTotal??null};
+   }
+   status="succeeded";
+ }catch(e){
+   if(e?.status)throw e;
+   throw fail(502,"tool_failed","Tool execution could not be confirmed.");
+ }finally{
+   await s(db,"UPDATE marketplace_tool_runs SET status=?,finished_at=? WHERE id=? AND tenant_id=? AND status='started'",status,now(),runId,tenantId).run();
+ }
+ return json({receipt_id:runId,tool_id:t.id,status,result});
+}
