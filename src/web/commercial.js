@@ -35,6 +35,14 @@ export function commercialPage({ page, ar, baseUrl }) {
   <h3>${l("Model prices per million tokens", "أسعار النماذج لكل مليون توكن")}</h3>
   <p>${l("Rates in Egyptian pounds per million tokens. Final rates and model access are confirmed in your order.", "الأسعار بالجنيه المصري لكل مليون توكن. يتم تأكيد السعر النهائي وإتاحة النموذج في طلبك.")}</p>
   <ul id="indicative-models">${indicative}</ul>
+  <div id="catalog" class="card">
+    <h3>${l("Model catalog", "كتالوج النماذج")}</h3>
+    <label>${l("Search models", "ابحث عن نموذج")}<input id="catalog-search" type="text" placeholder="GPT, Claude, Gemini, DeepSeek…" maxlength="120"></label>
+    <p id="catalog-status" role="status">${l("Loading model prices…", "جارٍ تحميل أسعار النماذج…")}</p>
+    <div style="overflow-x:auto"><table><thead><tr><th>${l("Model", "النموذج")}</th><th>${l("Input / 1M", "إدخال / مليون")}</th><th>${l("Output / 1M", "إخراج / مليون")}</th></tr></thead><tbody id="catalog-rows"></tbody></table></div>
+    <div class="cta"><button id="catalog-prev" class="btn" type="button" disabled>${l("Previous", "السابق")}</button><button id="catalog-next" class="btn" type="button" disabled>${l("Next", "التالي")}</button></div>
+    <p class="note">${l("Catalog prices are quotes; access is confirmed with your order. Other billing units require a separate quote.", "أسعار الكتالوج عروض سعر؛ يتم تأكيد الإتاحة مع طلبك. وحدات المحاسبة الأخرى تحتاج عرض سعر منفصل.")}</p>
+  </div>
   <ul id="models" hidden></ul>
   <div class="grid">
     <article class="card"><h3>${l("1. Create an account", "١. أنشئ حسابك")}</h3><p>${l("Sign in with your email and confirm your order.", "سجّل دخولك ببريدك وأكّد طلبك.")}</p></article>
@@ -151,6 +159,10 @@ curl ${esc(baseUrl)}/v1/chat/completions \\
     verify: l("Open fixture verification link", "افتح رابط التأكيد التجريبي"),
     fixtureLink: l("Fixture sign-in link ready.", "رابط تسجيل الدخول التجريبي جاهز."),
     invoice: l("Download invoice", "نزّل الفاتورة"), pay: l("Resume checkout", "تابع الدفع"),
+    quoteRequired: l("Request quote", "اطلب سعرًا"),
+    catalogFailed: l("Could not load the full catalog. The reference price above is not a current quote.", "تعذر تحميل الكتالوج الكامل. السعر المرجعي أعلاه ليس عرض سعر حاليًا."),
+    catalogCount: l("Models", "نموذج"),
+    noMatches: l("No matching models.", "لا توجد نماذج مطابقة."),
     noModels: l("Your model access is confirmed with your order.", "يتم تأكيد النماذج المتاحة لك عند اعتماد طلبك."),
     orderActivation: l("Model access is activated per order", "يتم تفعيل النماذج لكل طلب"),
     paymentPending: l("Payment instructions appear with an approved order", "تظهر تعليمات الدفع عند اعتماد الطلب"),
@@ -221,7 +233,7 @@ function showStatus(data) {
     (data.mode === "fixture" ? t.preview + " · " : data.mode === "sandbox" ? t.sandbox + " · " : "") +
     (data.inference === "available" ? t.inference + " · " + t.available : t.orderActivation) + " / " + (data.checkout === "available" || data.manual_wallet ? t.checkout + " · " + t.available : t.paymentPending);
   if (by("indicative-models")) {
-    by("indicative-models").hidden = data.models.length > 0;
+    if (!by("catalog")) by("indicative-models").hidden = data.models.length > 0;
     by("models").hidden = !data.models.length;
   }
   items("models", data.models.length ? data.models : [null], (li, model) => {
@@ -230,6 +242,36 @@ function showStatus(data) {
   });
 }
 const locale = ${JSON.stringify(ar ? "ar" : "en")};
+let catalogModels = [], catalogPage = 0;
+function renderCatalog() {
+  const q = by("catalog-search").value.trim().toLowerCase();
+  const filtered = catalogModels.filter(m => (m.name + " " + m.id).toLowerCase().includes(q));
+  const size = 25;
+  const count = Math.ceil(filtered.length / size);
+  catalogPage = Math.max(0, Math.min(catalogPage, count-1));
+  by("catalog-status").textContent = filtered.length ? filtered.length + " " + t.catalogCount + " · " + (catalogPage+1) + "/" + count : t.noMatches;
+  by("catalog-prev").disabled = catalogPage === 0;
+  by("catalog-next").disabled = catalogPage+1 >= count;
+  by("catalog-rows").replaceChildren(...filtered.slice(catalogPage*size,(catalogPage+1)*size).map(m=>{
+    const row = document.createElement("tr");
+    for (const value of [m.name + " · " + m.id,
+      m.text_token_quote ? egp(m.input_micros_per_million/1e6) : t.quoteRequired,
+      m.text_token_quote ? egp(m.output_micros_per_million/1e6) : t.quoteRequired]) {
+      const td = document.createElement("td"); td.textContent = value; row.append(td);
+    }
+    return row;
+  }));
+}
+if (by("catalog")) {
+  by("catalog-search").addEventListener("input",()=>{catalogPage=0;renderCatalog();});
+  by("catalog-prev").addEventListener("click",()=>{catalogPage--;renderCatalog();});
+  by("catalog-next").addEventListener("click",()=>{catalogPage++;renderCatalog();});
+  api("/v1/catalog").then(data=>{
+    catalogModels=data.models;
+    by("indicative-models").hidden=true;
+    renderCatalog();
+  }).catch(()=>{by("catalog-status").textContent=t.catalogFailed;});
+}
 attach("early-form", async (data, form) => {
   await api("/v1/early-access", "POST", { ...data, locale, voice: data.voice === "on" });
   form.reset(); msg(t.received);
