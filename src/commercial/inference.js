@@ -125,7 +125,7 @@ async function infer(env, route, payload, model) {
     const output = result?.usage?.completion_tokens;
     const calls = choice?.message?.tool_calls;
     const hasCalls = choice?.finish_reason === "tool_calls" && payload.tools && Array.isArray(calls) && calls.length > 0;
-    if ((!hasCalls && (typeof content !== "string" || !content.trim() || calls !== undefined)) || !Number.isSafeInteger(input) ||
+    if ((!hasCalls && (typeof content !== "string" || !content.trim() || calls != null || choice?.finish_reason === "tool_calls")) || !Number.isSafeInteger(input) ||
         input <= 0 || !Number.isSafeInteger(output) || output <= 0 || output > payload.max_tokens) {
       throw new Error("Invalid inference or usage response");
     }
