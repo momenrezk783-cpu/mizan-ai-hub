@@ -1,5 +1,5 @@
 import { fail,json } from "../lib/http.js";
-import { bodyJson,id,now,rate,s } from "./shared.js";
+import { bodyJson,fixture,id,now,rate,s } from "./shared.js";
 import { connectionConfig,privateMatch } from "./connections.js";
 
 const toolDefs=Object.freeze([
@@ -29,6 +29,28 @@ function selected(env,id){
 async function granted(db,tenantId){
  const {results}=await s(db,"SELECT tool_id,version FROM marketplace_tool_grants WHERE tenant_id=?",tenantId).all();
  return results;
+}
+export function requireToolMode(env,auth){
+ const expected=fixture(env)||env.COMMERCIAL_MODE==="sandbox"?"test":"live";
+ if(auth.mode!==expected)throw fail(403,"key_mode_mismatch","This key is for a different environment.");
+}
+export async function discoverTools(env,auth){
+ requireToolMode(env,auth);
+ const grants=await granted(env.DB,auth.tenantId);
+ return toolCatalog(env).map(t=>{
+   const grantedVersion=grants.find(g=>g.tool_id===t.id)?.version??null;
+   const granted=!!t.version&&grantedVersion===t.version;
+   const enabled=t.enabled&&(t.provider==="native"||auth.mode==="live");
+   return {...t,enabled,granted,granted_version:grantedVersion,
+     state:!enabled?"unavailable":!granted?"grant_required":t.provider==="native"?"ready":"connection_required_at_execution"};
+ });
+}
+export async function toolReceipt(env,auth,receiptId){
+ requireToolMode(env,auth);
+ if(typeof receiptId!=="string"||!/^tool_[a-f0-9]{32}$/.test(receiptId))throw fail(404,"receipt_not_found","Receipt not found.");
+ const row=await s(env.DB,"SELECT id AS receipt_id,tool_id,version,provider,status,created_at,finished_at FROM marketplace_tool_runs WHERE tenant_id=? AND id=?",auth.tenantId,receiptId).first();
+ if(!row)throw fail(404,"receipt_not_found","Receipt not found.");
+ return json(row,{headers:{"cache-control":"no-store"}});
 }
 export async function toolsAccount({env,account,request},method){
  const db=env.DB, tenantId=account.id;
@@ -72,11 +94,13 @@ async function providerCall(env,path,method,body,fetcher){
  return r.json();
 }
 export async function runTool({env,auth,request},fetcher=fetch){
+ requireToolMode(env,auth);
  const db=env.DB,tenantId=auth.tenantId;
  const body=await bodyJson(request,20000), t=selected(env,body.tool_id);
  const grant=await s(db,"SELECT version FROM marketplace_tool_grants WHERE tenant_id=? AND tool_id=?",tenantId,t.id).first();
  if(grant?.version!==t.version)throw fail(403,"tool_not_granted","Enable this version in your customer account first.");
  const external=t.provider==="composio";
+ if(external&&auth.mode!=="live")throw fail(403,"external_tool_live_only","External tools require a live key.");
  if(external&&(!/^[a-zA-Z0-9_-]{3,150}$/.test(body.connected_account_id||"")||
    !body.arguments||typeof body.arguments!=="object"||Array.isArray(body.arguments)||Object.keys(body.arguments).length))
    throw fail(400,"invalid_tool_args","Select your connected Gmail account and use empty arguments.");
@@ -98,6 +122,8 @@ export async function runTool({env,auth,request},fetcher=fetch){
      const accountId=body.connected_account_id;
      const item=await providerCall(env,"/connected_accounts/"+encodeURIComponent(accountId),"GET",null,fetcher);
      if(!privateMatch(item,tenantId,connectionConfig(env))||item.id!==accountId||item.toolkit.slug.toLowerCase()!=="gmail"||item.status!=="ACTIVE")throw fail(403,"connection_not_verified","Active connection ownership was not verified.");
+     const currentGrant=await s(db,"SELECT version FROM marketplace_tool_grants WHERE tenant_id=? AND tool_id=?",tenantId,t.id).first();
+     if(currentGrant?.version!==t.version)throw fail(403,"tool_not_granted","Tool grant changed before execution.");
      status="uncertain";
      const data=await providerCall(env,"/tools/execute/GMAIL_GET_PROFILE","POST",{connected_account_id:accountId,user_id:"mizan-hub:"+tenantId,version:t.version,arguments:{}},fetcher);
      if(data.successful!==true){status="failed";throw fail(502,"tool_failed","Provider rejected the tool call.");}
@@ -107,8 +133,8 @@ export async function runTool({env,auth,request},fetcher=fetch){
    }
    status="succeeded";
  }catch(e){
-   if(e?.status)throw e;
-   throw fail(502,"tool_failed","Tool execution could not be confirmed.");
+   if(e?.status)throw fail(e.status,e.code,e.message,{receipt_id:runId});
+   throw fail(502,"tool_failed","Tool execution could not be confirmed.",{receipt_id:runId});
  }finally{
    await s(db,"UPDATE marketplace_tool_runs SET status=?,finished_at=? WHERE id=? AND tenant_id=? AND status='started'",status,now(),runId,tenantId).run();
  }
