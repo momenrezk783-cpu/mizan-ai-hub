@@ -1,4 +1,4 @@
-import { toolCatalog, toolsAccount, runTool } from "./marketplace-tools.js";
+import { discoverTools, toolReceipt, toolsAccount, runTool } from "./marketplace-tools.js";
 import { connectionAccount } from "./connections.js";
 import { publicSkills, marketplaceAccount } from "./marketplace.js";
 import { fetchPublicCatalog } from "./public-catalog.js";
@@ -200,8 +200,12 @@ export async function dispatchCommercial(ctx, keyHandlers) {
   await ensureEnvironment(env);
   switch (endpoint) {
     case "GET /v1/tools": {
-      await authenticate(request,env,execCtx);
-      return json({tools:toolCatalog(env)});
+      const auth=await authenticate(request,env,execCtx);
+      return json({tools:await discoverTools(env,auth)},{headers:{"cache-control":"no-store"}});
+    }
+    case "GET /v1/tools/receipt": {
+      const auth=await authenticate(request,env,execCtx);
+      return toolReceipt(env,auth,url.searchParams.get("receipt_id"));
     }
     case "POST /v1/tools/call": {
       const auth=await authenticate(request,env,execCtx);
