@@ -31,6 +31,7 @@ import { operatorPage } from "./web/operator.js";
 import { commercialStatus, dispatchCommercial, managed, reconcile } from "./commercial/routes.js";
 import { probe } from "./commercial/inference.js";
 import { bodyJson, fixture } from "./commercial/shared.js";
+import { apiDiscoveryResponse, applyApiDiscoveryLinks } from "./discovery/api.js";
 
 const registry = createRegistry([aiApi, mcpGateway]);
 
@@ -615,7 +616,7 @@ export default {
 
     let response;
     try {
-      response = await dispatch(request, env, execCtx, url, requestId);
+      response = apiDiscoveryResponse(request, url, managed(env)) ?? await dispatch(request, env, execCtx, url, requestId);
     } catch (error) {
       if (!(error instanceof Error)) throw error;
       const path = "/" + url.pathname.split("/").filter(Boolean).join("/");
@@ -624,6 +625,7 @@ export default {
 
     const headers = new Headers(response.headers);
     for (const [name, value] of cors) headers.set(name, value);
+    applyApiDiscoveryLinks(request, url, response, headers, managed(env));
     headers.set("x-request-id", requestId);
     if (url.pathname.startsWith("/v1/account") || request.method !== "GET" ||
       request.headers.has("authorization") || request.headers.has("cookie")) headers.set("cache-control", "no-store");
