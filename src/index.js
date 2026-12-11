@@ -1,4 +1,5 @@
 import { marketplacePage } from "./web/marketplace.js";
+import { publicVisibilityResponse, applyPublicVisibilityHeaders } from "./web/public-visibility.js";
 // Mizan AI Hub — HTTP entry point.
 //
 // Independence: this Worker shares no binding, secret, route or table with Cloudflare OS or
@@ -563,6 +564,8 @@ async function runServiceRoute(matched, base) {
 
 async function dispatch(request, env, execCtx, url, requestId) {
   const segments = url.pathname.split("/").filter((segment) => segment.length > 0);
+  const visibility = publicVisibilityResponse(request, url, { managed: managed(env) });
+  if (visibility) return visibility;
 
   if (managed(env)) {
     if (request.method === "GET" && segments.join("/") === "marketplace") return html(marketplacePage({baseUrl:url.origin,ar:url.searchParams.get("lang")==="ar"}));
@@ -625,6 +628,7 @@ export default {
     const headers = new Headers(response.headers);
     for (const [name, value] of cors) headers.set(name, value);
     headers.set("x-request-id", requestId);
+    applyPublicVisibilityHeaders(request, url, response, headers, { managed: managed(env) });
     if (url.pathname.startsWith("/v1/account") || request.method !== "GET" ||
       request.headers.has("authorization") || request.headers.has("cookie")) headers.set("cache-control", "no-store");
     return new Response(response.body, { status: response.status, headers });
