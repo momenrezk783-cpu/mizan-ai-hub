@@ -22,7 +22,7 @@ test("external tool is disabled unless explicit version, connection configuratio
 });
 test("unauthorized tools do not call providers or reserve receipts",async()=>{
   const env={DB:{prepare(sql){assert.match(sql,/tenant_id=\? AND tool_id=\?/);return {bind(tenant,tool){assert.equal(tenant,"a");assert.equal(tool,"text-stats");return {first:async()=>null};}};}}};
-  await assert.rejects(runTool({env,auth:{tenantId:"a"},request:request({tool_id:"text-stats",arguments:{text:"hello"}})},()=>{throw Error("provider must not be called");}),{status:403});
+  await assert.rejects(runTool({env,auth:{tenantId:"a",mode:"live"},request:request({tool_id:"text-stats",arguments:{text:"hello"}})},()=>{throw Error("provider must not be called");}),{status:403});
 });
 test("marketplace browser script is valid for both languages",()=>{
   for(const ar of [true,false])assert.doesNotThrow(()=>new vm.Script(marketplacePage({ar,baseUrl:"https://example.com"}).split("<script>")[1].split("</script>")[0]));
