@@ -73,6 +73,22 @@ export function commercialPage({ page, ar, baseUrl }) {
   if (page === "docs") body = `
 <main class="wrap hero">
 <h1>${l("Managed AI API documentation", "توثيق واجهة الذكاء الاصطناعي")}</h1>
+<p>${l("Mizan Consult offers separate products: Mizan Voice, Mizan API Gate, and Mizan AI Management OS. This site documents API Gate, currently in early access.", "ميزان كونسلت بيقدم منتجات مستقلة: ميزان Voice، وميزان API Gate، وميزان AI Management OS. التوثيق هنا لـ API Gate، المتاح بوصول مبكر.")}</p>
+<ul>
+<li><a href="https://www.mizanconsult.com/">Mizan Voice</a>: ${l("Egyptian Arabic business voice agent. Channels and actions depend on the business setup.", "وكيل صوتي للأعمال بالمصري. القنوات والإجراءات بتعتمد على إعدادات كل نشاط.")}</li>
+<li>Mizan API Gate: ${l("Managed text model API; model availability and account access are checked separately.", "واجهة مُدارة لنماذج النصوص. توافر النموذج وصلاحية الحساب بيتحققوا بشكل منفصل.")}</li>
+<li>Mizan AI Management OS: ${l("Separate business operations workspace. This API contract does not describe its availability or routes.", "مساحة مستقلة لتشغيل الأعمال. التوثيق ده ما بيحددش حالة تشغيلها أو واجهاتها.")}</li>
+</ul>
+<p><a href="/.well-known/api-catalog">API Catalog</a> · <a href="/openapi.json">OpenAPI</a> · <a href="/auth.md">${l("Access instructions", "تعليمات الوصول")}</a></p>
+<h2>${l("Discovery and availability", "الاكتشاف وحالة التوفر")}</h2>
+<ul>
+<li><a href="/v1/services">/v1/services</a> · <a href="/v1/pricing">/v1/pricing</a> · <a href="/v1/status">/v1/status</a>: ${l("Service descriptions, pricing and general status. Your account can have different access.", "تعريف الخدمات، والأسعار، والحالة العامة. الصلاحيات بتختلف حسب حسابك.")}</li>
+<li><a href="/v1/catalog">/v1/catalog</a>: ${l("Public model discovery and indicative EGP quotes, not permission to use a model. Use /v1/models with a key for account-accessible models.", "دليل عام للنماذج بأسعار إرشادية بالجنيه، مش تصريح لاستخدام النماذج. استخدم ‎/v1/models‎ بالمفتاح عشان تعرف المتاح لحسابك.")}</li>
+<li><a href="/v1/marketplace">/v1/marketplace</a>: ${l("Public skill descriptions include business writing, code review, data analysis and research synthesis. Install and select a skill through an authorized account before use. A managed MCP gateway is planned, not an available service.", "وصف عام لمهارات الكتابة للأعمال ومراجعة الكود وتحليل البيانات وتلخيص الأبحاث. ثبّت واختار المهارة من حساب مصرح له قبل الاستخدام. بوابة MCP المُدارة مخطط لها ومش خدمة متاحة.")}</li>
+</ul>
+<p>${l("Connection options include Gmail, Google Sheets, Google Drive, GitHub, Telegram and Zoho CRM when configured and authorized. A connection alone does not authorize tool execution.", "خيارات الربط تشمل Gmail وGoogle Sheets وGoogle Drive وGitHub وTelegram وZoho CRM حسب الإعدادات وموافقتك. الربط لوحده مش إذن بتشغيل الأدوات.")}</p>
+<p>${l("Operational verification is pending for Marketplace tools such as text statistics, JSON formatting and read-only Gmail profile access. Chat does not automatically call external tools.", "التحقق التشغيلي لسه مطلوب لأدوات زي إحصاءات النص وتنسيق JSON وقراءة بيانات ملف Gmail بس. الدردشة مش بتشغّل أدوات خارجية تلقائيًا.")}</p>
+<h2>${l("Make a text request", "اعمل طلب نصي")}</h2>
 <ol>
 <li>${l("Verify your email in your customer account.", "أكّد بريدك الإلكتروني من حساب العميل.")}</li>
 <li>${l("When checkout is available, top up in EGP and choose a monthly limit.", "عند توفر الدفع، اشحن رصيدك بالجنيه المصري واضبط سقف الإنفاق الشهري.")}</li>

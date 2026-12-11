@@ -32,6 +32,18 @@ The checked-in Worker configuration runs in early-access mode. Follow the [comme
 
 Customers create and revoke API keys from a verified browser session. The dashboard at `/account` shows credit balances, top-ups, invoices, usage, limits and support requests. `/docs?lang=ar` and `/docs` cover the Arabic and English API workflows.
 
+## Agent-facing API discovery
+
+The Linkset at `/.well-known/api-catalog` and the public `Link` headers use
+[RFC 9727](https://www.rfc-editor.org/rfc/rfc9727.html) and
+[RFC 8288](https://www.rfc-editor.org/rfc/rfc8288.html). The catalog references the
+public part of the runtime contract in `/openapi.json`; `/auth.md` documents
+human-assisted key issuance, not automated agent registration. Account, operator,
+payment and unverified tool-execution endpoints are not part of this catalog.
+Existing public routes remain authoritative for current catalog and service
+status. These standards documents are API Gate inputs for the future shared
+public capability registry; they do not implement that separate Group 3 registry.
+
 ## Public model pricing
 
 The public catalog reads OpenRouter model metadata without credentials or inference. Policy `egp-v1` uses a planning FX rate of EGP 60/USD, an input multiplier of 2.10 and an output multiplier of 2.05, rounded upward to whole EGP for prices at least EGP 1 per million tokens, otherwise to piastres. At the prior reference rates of USD 0.17/0.36 per million, the result is EGP 22/45. Actual provider prices can change. Dynamic, conditional, non-text and separately charged models require an individual quote. Quotes do not change the configured billing catalog, paid entitlements, provider limits or wallet state. The owner must approve FX, margins and route-specific worst-case costs before offering any additional model for paid inference.
