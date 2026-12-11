@@ -76,6 +76,9 @@ test("legacy mode does not advertise managed-only paths or a bilingual docs repr
   assert.deepEqual(Object.keys(spec.paths).sort(), ["/v1/ai/chat/completions", "/v1/pricing", "/v1/services"]);
   const r = await call(CATALOG, undefined, { COMMERCIAL_MODE: undefined });
   assert.doesNotMatch(await r.text(), /\/v1\/(?:status|models|catalog|marketplace)|lang=ar/);
+  const auth = await (await call(AUTH, undefined, { COMMERCIAL_MODE: undefined })).text();
+  assert.doesNotMatch(auth, /lang=ar|التوثيق بالعربي/);
+  assert.match(auth, /التوثيق بالإنجليزي\]\(https:\/\/ai\.mizanconsult\.com\/docs\)/);
 });
 
 test("Auth.md documents human approval and bearer access rather than agent registration", async () => {
@@ -85,6 +88,7 @@ test("Auth.md documents human approval and bearer access rather than agent regis
   assert.match(text, /does \*\*not\*\* offer automated agent registration/);
   assert.match(text, /Authorization: Bearer <key>/);
   assert.match(text, /تعليمات الوصول بالعربي/);
+  assert.match(text, /التوثيق بالعربي\]\(https:\/\/ai\.mizanconsult\.com\/docs\?lang=ar\)/);
   const head = await call(AUTH, { method: "HEAD" });
   assert.equal(head.status, 200);
   assert.equal(head.headers.get("content-type"), r.headers.get("content-type"));
