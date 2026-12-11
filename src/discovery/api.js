@@ -46,6 +46,7 @@ function completionOperation(managed, legacyPath) {
       temperature: { type: "number", minimum: 0, maximum: 2 },
       top_p: { type: "number", minimum: 0, maximum: 1 },
       mizan_skill: { type: "string", description: "ID of a skill already installed on the authorized account; not an external tool grant." },
+      mizan_tools: { type: "array", minItems: 1, maxItems: 2, uniqueItems: true, items:{enum:["text-stats","json-format"]}, description:"Optional native tools, explicitly granted. Requires an enabled compatible model route; executes at most one model-selected tool after inference settlement. Returns mizan_tool_execution; no second model call." },
     } : {}),
   };
   return {
@@ -61,7 +62,8 @@ function completionOperation(managed, legacyPath) {
     responses: {
       200: { description: "Text completion", content: jsonContent(object({
         id: string, object: { const: "chat.completion" }, model: string,
-        choices: array(object({ message: object({ role: { const: "assistant" }, content: string }, ["role", "content"]) }, ["message"])),
+        choices: array(object({ message: object({ role: { const: "assistant" }, content: string, tool_calls: array(object({id:string,type:{const:"function"},function:object({name:string,arguments:string})})) }, ["role", "content"]) }, ["message"])),
+        ...(managed?{mizan_tool_execution:object({status:string,receipt_id:string,tool_id:string,code:string,result:{type:"object"}})}:{}),
       }, ["id", "object", "model", "choices"])) },
       400: { description: "Invalid request or unsupported option" },
       401: { description: "Missing or invalid key" },
