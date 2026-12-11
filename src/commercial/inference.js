@@ -1,3 +1,5 @@
+import { nativeToolPlan, nativeToolRoute, decodeNativeCall } from "./native-tool-calling.js";
+import { runTool } from "./marketplace-tools.js";
 import { skillMessages } from "./marketplace.js";
 import { currentPeriod, fail, json } from "../lib/http.js";
 import { readMessages } from "../services/ai-api.js";
@@ -96,6 +98,7 @@ export async function modelStatus(env,tenantId) {
     output_micros_per_million: model.output,
     available: model.ready.length > 0,
     input_limit: model.inputLimit, output_limit: model.outputLimit, streaming: false,
+    native_tool_calling: nativeToolRoute(env,model.ready[0]),
   }));
 }
 
@@ -120,11 +123,13 @@ async function infer(env, route, payload, model) {
     const content = result?.response ?? choice?.message?.content;
     const input = result?.usage?.prompt_tokens;
     const output = result?.usage?.completion_tokens;
-    if (typeof content !== "string" || !content.trim() || !Number.isSafeInteger(input) ||
+    const calls = choice?.message?.tool_calls;
+    const hasCalls = choice?.finish_reason === "tool_calls" && payload.tools && Array.isArray(calls) && calls.length > 0;
+    if ((!hasCalls && (typeof content !== "string" || !content.trim() || calls !== undefined)) || !Number.isSafeInteger(input) ||
         input <= 0 || !Number.isSafeInteger(output) || output <= 0 || output > payload.max_tokens) {
       throw new Error("Invalid inference or usage response");
     }
-    return { content, input, output, finish: choice?.finish_reason === "length" ? "length" : "stop" };
+    return { content: typeof content === "string" ? content : "", input, output, calls: hasCalls ? calls : null, finish: hasCalls ? "tool_calls" : choice?.finish_reason === "length" ? "length" : "stop" };
   } finally {
     if (abort) timeout.removeEventListener("abort", abort);
   }
@@ -203,9 +208,11 @@ export async function complete({ env, auth, request, requestId, legacy }) {
     }
     sampling[field] = value;
   }
+  const plan = await nativeToolPlan(env,auth.tenantId,model.ready[0],body.mizan_tools);
+  const toolOptions = plan.length ? {tools:plan.map(t=>t.schema),tool_choice:"auto",parallel_tool_calls:false} : {};
   const messages = readMessages({messages:await skillMessages(db,auth.tenantId,body.mizan_skill,requestedMessages)});
   const encoder = new TextEncoder();
-  const inputCeiling = 64 + messages.reduce((sum, message) => sum + encoder.encode(message.content).length + 64, 0);
+  const inputCeiling = 64 + messages.reduce((sum, message) => sum + encoder.encode(message.content).length + 64, 0) + (plan.length ? encoder.encode(JSON.stringify(toolOptions)).length + 128 : 0);
   if (inputCeiling > model.inputLimit) throw fail(413, "input_too_large", "Input exceeds this model's limit.");
   const mode = fixture(env) || env.COMMERCIAL_MODE === "sandbox" ? "test" : "live";
   if (auth.mode !== mode) throw fail(403, "key_mode_mismatch", "This key is for a different environment.");
@@ -241,7 +248,7 @@ export async function complete({ env, auth, request, requestId, legacy }) {
     // Never retry a potentially billed request on another provider.
     for (const route of model.ready.slice(0, 1)) {
       try {
-        result = await infer(env, route, { messages, max_tokens: maxTokens, ...sampling }, model);
+        result = await infer(env, route, { messages, max_tokens: maxTokens, ...sampling, ...toolOptions }, model);
         if (result.input > inputCeiling) throw new Error("Provider usage exceeds reservation");
         break;
       } catch {
@@ -264,10 +271,24 @@ export async function complete({ env, auth, request, requestId, legacy }) {
     requestId, auth.tenantId, now(), actualCharge, actualCharge).first();
     if (!charged) throw fail(503, "reservation_released", "The request could not be settled. No credits were charged.");
     settled = true;
+    let execution, call;
+    if (result.calls) {
+      try {
+        const chosen=decodeNativeCall(plan,result.calls);
+        call=chosen.call;
+        const toolRequest=new Request(request.url,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({tool_id:chosen.id,arguments:chosen.args})});
+        // Reuse the existing grant check, atomic tool-attempt reservation and receipt path.
+        const response=await runTool({env,auth,request:toolRequest});
+        execution=await response.json();
+      } catch (e) {
+        execution={status:"failed",code:e?.status?e.code:"tool_execution_failed",...(e?.extra?.receipt_id?{receipt_id:e.extra.receipt_id}:{})};
+      }
+    }
     return json({
       id: "chatcmpl_" + requestId.replaceAll("-", "").slice(0, 24),
       object: "chat.completion", created: now(), model: model.id,
-      choices: [{ index: 0, message: { role: "assistant", content: result.content }, finish_reason: result.finish }],
+      choices: [{ index: 0, message: { role: "assistant", content: result.content, ...(call?{tool_calls:[call]}:{}) }, finish_reason: call?"tool_calls":result.finish==="tool_calls"?"stop":result.finish }],
+      ...(execution?{mizan_tool_execution:execution}:{}),
       usage: { prompt_tokens: result.input, completion_tokens: result.output, total_tokens: result.input + result.output },
     });
   } finally {
