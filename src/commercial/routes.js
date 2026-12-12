@@ -12,6 +12,11 @@ import { bodyJson, fixture, id, minimum, now, packages, PIASTRE, rate, s, voiceU
 import { invoicePdf, reconcileJobs } from "./zoho.js";
 import { adminLaunch, customerLaunch, customerOffer, offerRow, currentOffer, liveLaunch, liveOfferReady } from "./launch.js";
 import { walletInstructions, walletEnabled, reportWallet, walletAdmin } from "./manual-wallet.js";
+import { glassBoxRecorder, listAllGlassBoxEvents, listGlassBoxEvents } from "../sovereignty/glassbox.js";
+import { SUPPORT_LIMITS, SUPPORT_SCOPES, grantSupportAccess, listAllSupportGrants, listSupportGrants, revokeSupportGrant } from "../sovereignty/support-access.js";
+import { deploymentProfile, publicDeploymentOptions, setTenantDeployment, tenantDeployment } from "../sovereignty/deployment.js";
+import { RETENTION_POLICY, purgeExpired } from "../sovereignty/retention.js";
+import { integrationStatus } from "../integrations/registry.js";
 
 export function managed(env) {
   return Boolean(env.COMMERCIAL_MODE) || fixture(env);
@@ -178,13 +183,13 @@ export async function reconcile(env) {
   await ensureEnvironment(env);
   const db = env.DB;
   const timestamp = now();
-  await db.batch([
-    s(db, "UPDATE inference_reservations SET state = 'released' WHERE state = 'held' AND expires_at <= ?", timestamp),
-    s(db, "DELETE FROM login_challenges WHERE expires_at <= ?", timestamp),
-    s(db, "DELETE FROM customer_sessions WHERE expires_at <= ?", timestamp),
-    s(db, "DELETE FROM rate_windows WHERE window < ?", timestamp - 172800),
-  ]);
-  return { payments_checked: await reconcilePayments(env), jobs_processed: await reconcileJobs(env) };
+  await s(db, "UPDATE inference_reservations SET state = 'released' WHERE state = 'held' AND expires_at <= ?", timestamp).run();
+  const retention_purged = await purgeExpired(db, timestamp);
+  return {
+    payments_checked: await reconcilePayments(env),
+    jobs_processed: await reconcileJobs(env),
+    retention_purged,
+  };
 }
 
 export async function dispatchCommercial(ctx, keyHandlers) {
@@ -195,6 +200,9 @@ export async function dispatchCommercial(ctx, keyHandlers) {
   if (endpoint === "GET /v1/catalog") {
     try { return json(await fetchPublicCatalog(),{headers:{"cache-control":"public, max-age=300"}}); }
     catch { throw fail(503,"catalog_unavailable","Model catalog is temporarily unavailable."); }
+  }
+  if (endpoint === "GET /v1/deployment-options") {
+    return json(publicDeploymentOptions(env), { headers: { "cache-control": "public, max-age=300" } });
   }
   if (endpoint === "GET /v1/marketplace") return json({skills:publicSkills()});
   await ensureEnvironment(env);
@@ -209,7 +217,8 @@ export async function dispatchCommercial(ctx, keyHandlers) {
     }
     case "POST /v1/tools/call": {
       const auth=await authenticate(request,env,execCtx);
-      return runTool({...ctx,auth});
+      const glassbox=glassBoxRecorder(env.DB,{tenantId:auth.tenantId,actorType:"customer",actorRef:auth.keyId});
+      return runTool({...ctx,auth,glassbox});
     }
     case "GET /v1/models": {
       const auth = await authenticate(request, env, execCtx);
@@ -270,11 +279,33 @@ export async function dispatchCommercial(ctx, keyHandlers) {
       return json({events:results.map(row=>JSON.parse(row.payload))});
     }
     if (endpoint === "GET /v1/admin/commercial/overview") return json(await reconciliationOverview(env));
+    if (endpoint === "GET /v1/admin/commercial/sovereignty") {
+      const options=publicDeploymentOptions(env);
+      return json({deployment:deploymentProfile(env),integration:integrationStatus(env),
+        options:options.options.map(({id,available,zero_access,air_gapped})=>({id,available,zero_access,air_gapped})),
+        claims:options.claims,retention:RETENTION_POLICY,support_scopes:SUPPORT_SCOPES,
+        content_access:{customer_content:false,credentials:false,prompts:false,tool_arguments:false,tool_results:false}},
+      {headers:{"cache-control":"no-store"}});
+    }
+    if (endpoint === "GET /v1/admin/commercial/support-access") {
+      return json({scopes:SUPPORT_SCOPES,limits:SUPPORT_LIMITS,grants:await listAllSupportGrants(env.DB)},
+        {headers:{"cache-control":"no-store"}});
+    }
+    if (endpoint === "GET /v1/admin/commercial/glassbox") {
+      return json({events:await listAllGlassBoxEvents(env.DB)},{headers:{"cache-control":"no-store"}});
+    }
     if (endpoint === "POST /v1/admin/commercial/probe") return json({ checks: await probe(env,await bodyJson(request,4096)) });
     if (endpoint === "POST /v1/admin/commercial/funding") return funding(ctx);
     if (endpoint === "POST /v1/admin/commercial/reconcile") return json(await reconcile(env));
     const refund = /^\/v1\/admin\/commercial\/topups\/(top_[a-f0-9]{32})\/refund$/.exec(path);
     if (request.method === "POST" && refund) return refundTopup({ ...ctx, topupId: refund[1] });
+    const supportRevoke = /^\/v1\/admin\/commercial\/support-access\/(sup_[a-f0-9]{24})\/revoke$/.exec(path);
+    if (request.method === "POST" && supportRevoke) {
+      const row = await s(env.DB, "SELECT tenant_id FROM support_access_grants WHERE id = ?", supportRevoke[1]).first();
+      if (!row) throw fail(404, "support_grant_not_found", "Support grant not found.");
+      const glassbox = glassBoxRecorder(env.DB, { tenantId: row.tenant_id, actorType: "operator", actorRef: "admin" });
+      return json(await revokeSupportGrant(env.DB, { tenantId: row.tenant_id, grantId: supportRevoke[1], glassbox }));
+    }
   }
   if (path === "/v1/keys" || path.startsWith("/v1/keys/")) {
     if (request.method === "GET") return null;
@@ -289,7 +320,8 @@ export async function dispatchCommercial(ctx, keyHandlers) {
   const account = await accountSession(request, env);
   const auth = { tenantId: account.id, keyId: "verified-session",
     mode: ["sandbox", "fixture"].includes(paymentMode(env)) ? "test" : "live" };
-  const args = { ...ctx, account, auth };
+  const glassbox = glassBoxRecorder(env.DB, { tenantId: account.id, actorType: "customer", actorRef: "verified-session" });
+  const args = { ...ctx, account, auth, glassbox };
   switch (endpoint) {
     case "GET /v1/account/tools":
     case "POST /v1/account/tools":
@@ -298,6 +330,34 @@ export async function dispatchCommercial(ctx, keyHandlers) {
     case "POST /v1/account/connections/connect": return connectionAccount(args,"connect");
     case "POST /v1/account/connections/complete": return connectionAccount(args,"complete");
     case "POST /v1/account/connections/revoke": return connectionAccount(args,"revoke");
+    case "GET /v1/account/sovereignty": {
+      const [deployment, grants] = await Promise.all([
+        tenantDeployment(env.DB, account.id, env),
+        listSupportGrants(env.DB, account.id),
+      ]);
+      return json({
+        principle: "AI Freedom. Customer Control. Verifiable Accountability.",
+        deployment,
+        integration: integrationStatus(env),
+        retention: RETENTION_POLICY,
+        support_access: { scopes: SUPPORT_SCOPES, limits: SUPPORT_LIMITS, grants },
+        glassbox: await listGlassBoxEvents(env.DB, { tenantId: account.id, limit: 25 }),
+        content_access: { customer_content: false, credentials: false, prompts: false,
+          tool_arguments: false, tool_results: false },
+      }, { headers: { "cache-control": "no-store" } });
+    }
+    case "GET /v1/account/support-access":
+      return json({ scopes: SUPPORT_SCOPES, limits: SUPPORT_LIMITS, grants: await listSupportGrants(env.DB, account.id) },
+        { headers: { "cache-control": "no-store" } });
+    case "POST /v1/account/support-access": {
+      const body = await bodyJson(request, 4096);
+      const grant = await grantSupportAccess(env.DB, { tenantId: account.id, grantedBy: "verified-session",
+        glassbox, scope: body.scope, reason: body.reason, operatorRef: body.operator_ref, expiresIn: body.expires_in });
+      return json({ grant }, { status: 201 });
+    }
+    case "GET /v1/account/glassbox":
+      return json({ events: await listGlassBoxEvents(env.DB, { tenantId: account.id }) },
+        { headers: { "cache-control": "no-store" } });
     case "GET /v1/account/marketplace":
     case "POST /v1/account/marketplace":
     case "DELETE /v1/account/marketplace": return marketplaceAccount(args,request.method);
@@ -319,5 +379,15 @@ export async function dispatchCommercial(ctx, keyHandlers) {
   if (request.method === "GET" && download) return invoicePdf(env, account, download[1]);
   const key = /^\/v1\/account\/keys\/(key_[a-f0-9]{24})$/.exec(path);
   if (request.method === "DELETE" && key) return keyHandlers.revoke({ ...args, params: { id: key[1] } });
+  const supportGrant = /^\/v1\/account\/support-access\/(sup_[a-f0-9]{24})$/.exec(path);
+  if (request.method === "DELETE" && supportGrant) {
+    return json(await revokeSupportGrant(env.DB, { tenantId: account.id, grantId: supportGrant[1], glassbox }));
+  }
+  if (request.method === "POST" && path === "/v1/account/sovereignty/deployment") {
+    const body = await bodyJson(request, 4096);
+    return json({ deployment: await setTenantDeployment(env.DB, { tenantId: account.id,
+      mode: body.mode, provider: body.provider ?? "none", region: body.region ?? null,
+      keyCustody: body.key_custody ?? "provider-managed", glassbox }, env) });
+  }
   return null;
 }

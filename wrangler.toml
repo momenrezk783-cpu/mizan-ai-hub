@@ -38,6 +38,14 @@ MANUAL_WALLET_ENABLED = "false"
 DEFAULT_AI_MODEL = "@cf/meta/llama-3.1-8b-instruct"
 # Comma-separated origins allowed to call the public catalog. "*" during development only.
 ALLOWED_ORIGINS = "*"
+# Sovereignty defaults. BYOC, customer-managed keys and customer-hosted execution stay
+# disabled until commercial terms and customer deployment requirements are approved.
+MIZAN_DEPLOYMENT_MODE = "mizan-managed"
+MIZAN_KEY_CUSTODY = "provider-managed"
+BYOC_ENABLED = "false"
+BYOC_TERMS_APPROVED = "false"
+CUSTOMER_MANAGED_KEYS_ENABLED = "false"
+CUSTOMER_HOSTED_ENABLED = "false"
 
 [triggers]
 crons = ["*/5 * * * *", "*/3 * * * *"]

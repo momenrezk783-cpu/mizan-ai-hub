@@ -23,6 +23,7 @@ import {
   slugify,
 } from "./lib/http.js";
 import { landingPage, docsPage, consolePage, visibilityPage } from "./web/pages.js";
+import { sovereigntyPage } from "./web/sovereignty.js";
 import { authenticate, requireAdmin } from "./lib/auth.js";
 import { issueKey, maskKey } from "./lib/keys.js";
 import { monthlyChargeCents, formatUsd, overageUnits } from "./lib/money.js";
@@ -83,6 +84,7 @@ function handleIndex({ request, url, env }) {
       website: `${base}/`,
       visibility: `${base}/visibility`,
       docs: `${base}/docs`,
+      sovereignty: `${base}/sovereignty`,
       console: `${base}/console`,
     },
     authentication: "Authorization: Bearer <api-key>",
@@ -101,6 +103,11 @@ function handleConsole({ url }) {
 
 function handleVisibility({ url }) {
   return html(visibilityPage({ baseUrl: url.origin }), { cache: "public, max-age=300" });
+}
+
+function handleSovereignty({ url }) {
+  return html(sovereigntyPage({ baseUrl: url.origin, ar: url.searchParams.get("lang") === "ar" }),
+    { cache: "public, max-age=300" });
 }
 
 /**
@@ -467,6 +474,7 @@ const ROUTES = [
   { method: "GET", pattern: ["docs"], handler: handleDocs },
   { method: "GET", pattern: ["console"], handler: handleConsole },
   { method: "GET", pattern: ["visibility"], handler: handleVisibility },
+  { method: "GET", pattern: ["sovereignty"], handler: handleSovereignty },
   { method: "GET", pattern: ["v1", "services"], handler: handleServices },
   { method: "GET", pattern: ["v1", "services", ":id"], handler: handleService },
   { method: "GET", pattern: ["v1", "pricing"], handler: handlePricing },
