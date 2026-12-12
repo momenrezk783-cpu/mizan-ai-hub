@@ -2,6 +2,14 @@
 
 Mizan AI Hub provides a managed AI API for Egypt at **ai.mizanconsult.com**. Hub and Mizan Voice share the Mizan commercial brand. The Hub Worker owns its runtime, keys, D1 database and usage and credit ledgers.
 
+**AI Freedom. Customer Control. Verifiable Accountability.** Mizan Core owns intelligence and
+orchestration; AI Hub owns capability discovery, identity, entitlements and integration
+governance; Glass Box provides accountability; Composio is optional, replaceable integration
+infrastructure. Customer content is not stored, and no deployment option is advertised as
+zero-access or air-gapped. See
+[sovereignty](docs/13-customer-data-sovereignty.md) and the
+[Composio dependency disclosure](docs/12-composio-dependency-disclosure.md).
+
 ## Local preview
 
 ```bash
@@ -29,6 +37,13 @@ The checked-in Worker configuration runs in early-access mode. Follow the [comme
 | POST | `/v1/ai/chat/completions` | Original chat endpoint |
 | GET | `/v1/keys`, `/v1/usage` | Existing key listing and usage clients |
 | GET | `/v1/admin/commercial/overview` | Credit, payment and integration reconciliation summary |
+| GET | `/v1/deployment-options` | Public BYOC, customer-managed key and managed options with honest boundaries |
+| GET | `/v1/account/sovereignty` | Deployment profile, retention, integration status and support grants (verified session) |
+| GET/POST/DELETE | `/v1/account/support-access` | Customer-granted, scoped, expiring support access (verified session) |
+| GET | `/v1/account/glassbox` | Metadata-only accountability events for the tenant (verified session) |
+| GET | `/v1/admin/commercial/sovereignty` | Operator deployment and privacy posture, without customer content |
+| GET | `/v1/admin/commercial/support-access` | Support-grant metadata; operators can revoke but never create |
+| GET | `/v1/admin/commercial/glassbox` | Metadata-only Glass Box events across tenants |
 
 Customers create and revoke API keys from a verified browser session. The dashboard at `/account` shows credit balances, top-ups, invoices, usage, limits and support requests. `/docs?lang=ar` and `/docs` cover the Arabic and English API workflows.
 
