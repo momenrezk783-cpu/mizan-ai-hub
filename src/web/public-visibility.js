@@ -3,7 +3,7 @@ const CANONICAL_ORIGIN = "https://ai.mizanconsult.com";
 const CONTENT_SIGNALS = "search=yes, ai-input=yes, ai-train=no";
 const TRAINING_AGENTS = ["GPTBot", "ClaudeBot", "Google-Extended"];
 
-const corePages = ["/", "/docs", "/visibility"];
+const corePages = ["/", "/docs", "/visibility", "/website-intelligence"];
 const publicGetOnly = [
   "/robots.txt", "/sitemap.xml", "/llms.txt", "/v1/services", "/v1/pricing",
   // Crawl policy reserves these standard public documentation paths for the API Discovery workstream.
@@ -14,6 +14,7 @@ const pageTitles = {
   "/": ["Mizan API Gate", "بوابة ميزان للذكاء الاصطناعي"],
   "/docs": ["Mizan API Gate developer documentation", "توثيق المطورين لبوابة ميزان"],
   "/visibility": ["AI visibility from Mizan Consult"],
+  "/website-intelligence": ["Website Intelligence from Mizan Consult", "ذكاء المواقع من ميزان كونسلت"],
   "/marketplace": ["Mizan Marketplace", "سوق ميزان"],
 };
 
