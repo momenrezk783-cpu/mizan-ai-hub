@@ -12,6 +12,7 @@ import { bodyJson, fixture, id, minimum, now, packages, PIASTRE, rate, s, voiceU
 import { invoicePdf, reconcileJobs } from "./zoho.js";
 import { adminLaunch, customerLaunch, customerOffer, offerRow, currentOffer, liveLaunch, liveOfferReady } from "./launch.js";
 import { walletInstructions, walletEnabled, reportWallet, walletAdmin } from "./manual-wallet.js";
+import { websiteIntelligenceAccount } from "../website-intelligence/routes.js";
 
 export function managed(env) {
   return Boolean(env.COMMERCIAL_MODE) || fixture(env);
@@ -319,5 +320,10 @@ export async function dispatchCommercial(ctx, keyHandlers) {
   if (request.method === "GET" && download) return invoicePdf(env, account, download[1]);
   const key = /^\/v1\/account\/keys\/(key_[a-f0-9]{24})$/.exec(path);
   if (request.method === "DELETE" && key) return keyHandlers.revoke({ ...args, params: { id: key[1] } });
+  if (path === "/v1/account/website-intelligence" || path.startsWith("/v1/account/website-intelligence/")) {
+    if (!["GET", "POST"].includes(request.method)) throw fail(405, "method_not_allowed", "Method not allowed.");
+    return websiteIntelligenceAccount(args, request.method,
+      path.split("/").slice(4).filter(Boolean));
+  }
   return null;
 }
