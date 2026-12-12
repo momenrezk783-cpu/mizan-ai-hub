@@ -23,6 +23,7 @@ import {
   slugify,
 } from "./lib/http.js";
 import { landingPage, docsPage, consolePage, visibilityPage } from "./web/pages.js";
+import { websiteIntelligencePage } from "./web/website-intelligence.js";
 import { sovereigntyPage } from "./web/sovereignty.js";
 import { authenticate, requireAdmin } from "./lib/auth.js";
 import { issueKey, maskKey } from "./lib/keys.js";
@@ -83,8 +84,9 @@ function handleIndex({ request, url, env }) {
     pages: {
       website: `${base}/`,
       visibility: `${base}/visibility`,
-      docs: `${base}/docs`,
+      website_intelligence: `${base}/website-intelligence`,
       sovereignty: `${base}/sovereignty`,
+      docs: `${base}/docs`,
       console: `${base}/console`,
     },
     authentication: "Authorization: Bearer <api-key>",
@@ -103,6 +105,11 @@ function handleConsole({ url }) {
 
 function handleVisibility({ url }) {
   return html(visibilityPage({ baseUrl: url.origin }), { cache: "public, max-age=300" });
+}
+
+function handleWebsiteIntelligence({ url }) {
+  return html(websiteIntelligencePage({ baseUrl: url.origin, ar: url.searchParams.get("lang") === "ar" }),
+    { cache: "public, max-age=300" });
 }
 
 function handleSovereignty({ url }) {
@@ -474,6 +481,7 @@ const ROUTES = [
   { method: "GET", pattern: ["docs"], handler: handleDocs },
   { method: "GET", pattern: ["console"], handler: handleConsole },
   { method: "GET", pattern: ["visibility"], handler: handleVisibility },
+  { method: "GET", pattern: ["website-intelligence"], handler: handleWebsiteIntelligence },
   { method: "GET", pattern: ["sovereignty"], handler: handleSovereignty },
   { method: "GET", pattern: ["v1", "services"], handler: handleServices },
   { method: "GET", pattern: ["v1", "services", ":id"], handler: handleService },

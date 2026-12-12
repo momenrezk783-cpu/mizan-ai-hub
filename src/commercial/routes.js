@@ -12,6 +12,7 @@ import { bodyJson, fixture, id, minimum, now, packages, PIASTRE, rate, s, voiceU
 import { invoicePdf, reconcileJobs } from "./zoho.js";
 import { adminLaunch, customerLaunch, customerOffer, offerRow, currentOffer, liveLaunch, liveOfferReady } from "./launch.js";
 import { walletInstructions, walletEnabled, reportWallet, walletAdmin } from "./manual-wallet.js";
+import { websiteIntelligenceAccount } from "../website-intelligence/routes.js";
 import { glassBoxRecorder, listAllGlassBoxEvents, listGlassBoxEvents } from "../sovereignty/glassbox.js";
 import { SUPPORT_LIMITS, SUPPORT_SCOPES, grantSupportAccess, listAllSupportGrants, listSupportGrants, revokeSupportGrant } from "../sovereignty/support-access.js";
 import { deploymentProfile, publicDeploymentOptions, setTenantDeployment, tenantDeployment } from "../sovereignty/deployment.js";
@@ -388,6 +389,11 @@ export async function dispatchCommercial(ctx, keyHandlers) {
     return json({ deployment: await setTenantDeployment(env.DB, { tenantId: account.id,
       mode: body.mode, provider: body.provider ?? "none", region: body.region ?? null,
       keyCustody: body.key_custody ?? "provider-managed", glassbox }, env) });
+  }
+  if (path === "/v1/account/website-intelligence" || path.startsWith("/v1/account/website-intelligence/")) {
+    if (!["GET", "POST"].includes(request.method)) throw fail(405, "method_not_allowed", "Method not allowed.");
+    return websiteIntelligenceAccount(args, request.method,
+      path.split("/").slice(4).filter(Boolean));
   }
   return null;
 }

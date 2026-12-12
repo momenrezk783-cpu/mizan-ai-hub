@@ -144,6 +144,7 @@ export function layout({ title, description, body, script = "", baseUrl = "", la
     ${commercial ? `<a href="/${suffix}#solutions">${ar ? "الحلول" : "Solutions"}</a>` : ""}
     ${commercial ? `<a href="/marketplace${suffix}">Marketplace</a>` : ""}
     <a href="/visibility">AI visibility</a>
+    <a href="/website-intelligence">Website Intelligence</a>
     <a href="/docs${suffix}">${ar ? "التوثيق" : "Docs"}</a>
     <a href="${commercial ? "/account" : "/console"}${suffix}">${ar ? "الحساب" : "Console"}</a>
   </nav>

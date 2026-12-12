@@ -37,13 +37,12 @@ The checked-in Worker configuration runs in early-access mode. Follow the [comme
 | POST | `/v1/ai/chat/completions` | Original chat endpoint |
 | GET | `/v1/keys`, `/v1/usage` | Existing key listing and usage clients |
 | GET | `/v1/admin/commercial/overview` | Credit, payment and integration reconciliation summary |
-| GET | `/v1/deployment-options` | Public BYOC, customer-managed key and managed options with honest boundaries |
-| GET | `/v1/account/sovereignty` | Deployment profile, retention, integration status and support grants (verified session) |
-| GET/POST/DELETE | `/v1/account/support-access` | Customer-granted, scoped, expiring support access (verified session) |
-| GET | `/v1/account/glassbox` | Metadata-only accountability events for the tenant (verified session) |
-| GET | `/v1/admin/commercial/sovereignty` | Operator deployment and privacy posture, without customer content |
-| GET | `/v1/admin/commercial/support-access` | Support-grant metadata; operators can revoke but never create |
-| GET | `/v1/admin/commercial/glassbox` | Metadata-only Glass Box events across tenants |
+| GET/POST | `/v1/account/website-intelligence` | List or run a Website Intelligence scan (verified session) |
+| GET | `/v1/account/website-intelligence/:id` | One scan with findings, artifacts and Glass Box evidence |
+
+[Website Intelligence](docs/website-intelligence.md) scans a public website over HTTP for
+AI-agent readiness and generates validated artifacts. Browser verification is currently
+unavailable and is reported as such.
 
 Customers create and revoke API keys from a verified browser session. The dashboard at `/account` shows credit balances, top-ups, invoices, usage, limits and support requests. `/docs?lang=ar` and `/docs` cover the Arabic and English API workflows.
 
