@@ -3,7 +3,7 @@ const CANONICAL_ORIGIN = "https://ai.mizanconsult.com";
 const CONTENT_SIGNALS = "search=yes, ai-input=yes, ai-train=no";
 const TRAINING_AGENTS = ["GPTBot", "ClaudeBot", "Google-Extended"];
 
-const corePages = ["/", "/docs", "/visibility", "/website-intelligence"];
+const corePages = ["/", "/docs", "/visibility", "/website-intelligence", "/sovereignty"];
 const publicGetOnly = [
   "/robots.txt", "/sitemap.xml", "/llms.txt", "/v1/services", "/v1/pricing",
   // Crawl policy reserves these standard public documentation paths for the API Discovery workstream.
@@ -15,6 +15,7 @@ const pageTitles = {
   "/docs": ["Mizan API Gate developer documentation", "توثيق المطورين لبوابة ميزان"],
   "/visibility": ["AI visibility from Mizan Consult"],
   "/website-intelligence": ["Website Intelligence from Mizan Consult", "ذكاء المواقع من ميزان كونسلت"],
+  "/sovereignty": ["Mizan AI Hub sovereignty and privacy", "سيادة وخصوصية ميزان AI Hub"],
   "/marketplace": ["Mizan Marketplace", "سوق ميزان"],
 };
 
@@ -23,7 +24,7 @@ function pages(managed) {
 }
 
 function bilingual(path, managed) {
-  return managed && ["/", "/docs", "/marketplace"].includes(path);
+  return managed && ["/", "/docs", "/marketplace", "/sovereignty"].includes(path);
 }
 
 function canonical(path, arabic = false) {

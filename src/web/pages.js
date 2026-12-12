@@ -154,6 +154,7 @@ ${body}
   <span>Mizan AI Hub</span>
   <span class="muted">·</span>
   <a href="/docs">Documentation</a>
+  <a href="/sovereignty">Sovereignty</a>
   <a href="/v1/pricing">API catalog</a>
   <a href="${commercial ? "/v1/status" : "/health"}">${ar ? "حالة الخدمة" : "Status"}</a>
   <span class="muted" style="margin-left:auto">${esc(baseUrl)}</span>

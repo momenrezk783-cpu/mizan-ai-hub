@@ -2,6 +2,14 @@
 
 Mizan AI Hub provides a managed AI API for Egypt at **ai.mizanconsult.com**. Hub and Mizan Voice share the Mizan commercial brand. The Hub Worker owns its runtime, keys, D1 database and usage and credit ledgers.
 
+**AI Freedom. Customer Control. Verifiable Accountability.** Mizan Core owns intelligence and
+orchestration; AI Hub owns capability discovery, identity, entitlements and integration
+governance; Glass Box provides accountability; Composio is optional, replaceable integration
+infrastructure. Customer content is not stored, and no deployment option is advertised as
+zero-access or air-gapped. See
+[sovereignty](docs/13-customer-data-sovereignty.md) and the
+[Composio dependency disclosure](docs/12-composio-dependency-disclosure.md).
+
 ## Local preview
 
 ```bash

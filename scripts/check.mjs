@@ -15,6 +15,15 @@ const modules = [
   "../src/services/registry.js",
   "../src/services/ai-api.js",
   "../src/services/mcp-gateway.js",
+  "../src/integrations/contract.js",
+  "../src/integrations/composio.js",
+  "../src/integrations/local.js",
+  "../src/integrations/registry.js",
+  "../src/sovereignty/redaction.js",
+  "../src/sovereignty/glassbox.js",
+  "../src/sovereignty/support-access.js",
+  "../src/sovereignty/deployment.js",
+  "../src/sovereignty/retention.js",
   "../src/index.js",
 ];
 

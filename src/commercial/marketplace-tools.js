@@ -1,6 +1,8 @@
 import { fail,json } from "../lib/http.js";
 import { bodyJson,fixture,id,now,rate,s } from "./shared.js";
-import { connectionConfig,privateMatch } from "./connections.js";
+import { connectionConfig } from "./connections.js";
+import { integrationProvider } from "../integrations/registry.js";
+import { connectedAccountReference } from "../sovereignty/glassbox.js";
 
 const toolDefs=Object.freeze([
  {id:"text-stats",provider:"native",version:"1",name:"Text statistics",name_ar:"إحصاءات النص",description:"Count characters, UTF-8 bytes and words.",description_ar:"احسب الحروف والبايتات والكلمات."},
@@ -10,9 +12,9 @@ const toolDefs=Object.freeze([
 function externalVersion(env){
  const v=env.COMPOSIO_GMAIL_PROFILE_VERSION;
  const limit=Number(env.COMPOSIO_TOOL_DAILY_LIMIT);
- return env.COMPOSIO_TOOLS_ENABLED==="true" && connectionConfig(env).gmail &&
-   typeof v==="string" && /^\d{8}_\d{2}$/.test(v) && v!=="00000000_00" &&
-   Number.isSafeInteger(limit)&&limit>0&&limit<=1000?v:null;
+ return integrationProvider(env).id==="composio" && env.COMPOSIO_TOOLS_ENABLED==="true" &&
+   connectionConfig(env).gmail && typeof v==="string" && /^\d{8}_\d{2}$/.test(v) &&
+   v!=="00000000_00" && Number.isSafeInteger(limit)&&limit>0&&limit<=1000?v:null;
 }
 export function toolCatalog(env){
  return toolDefs.map(t=>{
@@ -87,19 +89,19 @@ export function runNative(tool,args){
  }
  throw fail(404,"tool_not_found","Tool not found.");
 }
-async function providerCall(env,path,method,body,fetcher){
- const r=await fetcher("https://backend.composio.dev/api/v3.1"+path,{method,headers:{"x-api-key":env.COMPOSIO_API_KEY,"content-type":"application/json",accept:"application/json"},
-   redirect:"error",signal:AbortSignal.timeout(10000),...(body?{body:JSON.stringify(body)}:{})});
- if(!r.ok)throw Error("Provider request failed");
- return r.json();
-}
-export async function runTool({env,auth,request},fetcher=fetch){
+export async function runTool({env,auth,request,glassbox},fetcher=fetch){
  requireToolMode(env,auth);
  const db=env.DB,tenantId=auth.tenantId;
  const body=await bodyJson(request,20000), t=selected(env,body.tool_id);
  const grant=await s(db,"SELECT version FROM marketplace_tool_grants WHERE tenant_id=? AND tool_id=?",tenantId,t.id).first();
- if(grant?.version!==t.version)throw fail(403,"tool_not_granted","Enable this version in your customer account first.");
+ if(grant?.version!==t.version){
+   await glassbox?.record({event:"tool.denied",status:"denied",tool_id:t.id,provider:t.provider,
+     error_code:"tool_not_granted",permission_scope:"tool:execute"}).catch(()=>{});
+   throw fail(403,"tool_not_granted","Enable this version in your customer account first.");
+ }
  const external=t.provider==="composio";
+ const provider=integrationProvider(env,fetcher), adapter=provider.adapter;
+ if(external&&provider.id!=="composio")throw fail(503,"tool_unavailable","External tools require an approved integration provider.");
  if(external&&auth.mode!=="live")throw fail(403,"external_tool_live_only","External tools require a live key.");
  if(external&&(!/^[a-zA-Z0-9_-]{3,150}$/.test(body.connected_account_id||"")||
    !body.arguments||typeof body.arguments!=="object"||Array.isArray(body.arguments)||Object.keys(body.arguments).length))
@@ -114,18 +116,24 @@ export async function runTool({env,auth,request},fetcher=fetch){
  AND (SELECT COUNT(*) FROM marketplace_tool_runs WHERE provider=? AND day=? AND tenant_id=?)<?
  AND EXISTS(SELECT 1 FROM marketplace_tool_grants WHERE tenant_id=? AND tool_id=? AND version=?)
  RETURNING id`,runId,tenantId,t.id,t.version,t.provider,day,ts,t.provider,day,limit,t.provider,day,tenantId,external?Math.min(limit,20):500,tenantId,t.id,t.version).first();
- if(!receipt)throw fail(429,"tool_limit","Tool execution limit reached or permission changed.");
+ if(!receipt){
+   await glassbox?.record({event:"tool.denied",status:"denied",tool_id:t.id,provider:t.provider,
+     error_code:"tool_limit",permission_scope:"tool:execute"}).catch(()=>{});
+   throw fail(429,"tool_limit","Tool execution limit reached or permission changed.");
+ }
  let status="failed", result;
  try{
+   await glassbox?.record({event:"tool.started",status:"started",tool_id:t.id,provider:t.provider,
+     permission_scope:"tool:execute",resource_ref:runId,resource_units:0});
    if(!external)result=runNative(t.id,body.arguments);
    else{
      const accountId=body.connected_account_id;
-     const item=await providerCall(env,"/connected_accounts/"+encodeURIComponent(accountId),"GET",null,fetcher);
-     if(!privateMatch(item,tenantId,connectionConfig(env))||item.id!==accountId||item.toolkit.slug.toLowerCase()!=="gmail"||item.status!=="ACTIVE")throw fail(403,"connection_not_verified","Active connection ownership was not verified.");
+     const item=await adapter.get(accountId);
+     if(!adapter.isOwned(item,tenantId,adapter.configuredApps())||item.id!==accountId||item.toolkit.slug.toLowerCase()!=="gmail"||item.status!=="ACTIVE")throw fail(403,"connection_not_verified","Active connection ownership was not verified.");
      const currentGrant=await s(db,"SELECT version FROM marketplace_tool_grants WHERE tenant_id=? AND tool_id=?",tenantId,t.id).first();
      if(currentGrant?.version!==t.version)throw fail(403,"tool_not_granted","Tool grant changed before execution.");
      status="uncertain";
-     const data=await providerCall(env,"/tools/execute/GMAIL_GET_PROFILE","POST",{connected_account_id:accountId,user_id:"mizan-hub:"+tenantId,version:t.version,arguments:{}},fetcher);
+     const data=await adapter.execute("GMAIL_GET_PROFILE",{connected_account_id:accountId,user_id:adapter.userRef(tenantId),version:t.version,arguments:{}});
      if(data.successful!==true){status="failed";throw fail(502,"tool_failed","Provider rejected the tool call.");}
      const p=data.data?.response??data.data;
      if(typeof p?.emailAddress!=="string")throw fail(502,"invalid_tool_result","Provider returned an unexpected profile.");
@@ -133,10 +141,15 @@ export async function runTool({env,auth,request},fetcher=fetch){
    }
    status="succeeded";
  }catch(e){
+   await glassbox?.record({event:"tool.failed",status:"failed",tool_id:t.id,provider:t.provider,
+     error_code:e?.code??"tool_failed",permission_scope:"tool:execute",resource_ref:runId}).catch(()=>{});
    if(e?.status)throw fail(e.status,e.code,e.message,{receipt_id:runId});
    throw fail(502,"tool_failed","Tool execution could not be confirmed.",{receipt_id:runId});
  }finally{
    await s(db,"UPDATE marketplace_tool_runs SET status=?,finished_at=? WHERE id=? AND tenant_id=? AND status='started'",status,now(),runId,tenantId).run();
  }
+ await glassbox?.record({event:"tool.succeeded",status:"succeeded",tool_id:t.id,provider:t.provider,
+   connected_account_ref:external?await connectedAccountReference(tenantId,body.connected_account_id):null,
+   permission_scope:"tool:execute",resource_ref:runId,resource_units:1});
  return json({receipt_id:runId,tool_id:t.id,status,result});
 }
