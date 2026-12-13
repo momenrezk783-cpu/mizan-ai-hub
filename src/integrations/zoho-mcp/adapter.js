@@ -9,7 +9,9 @@ import { fail } from "../../lib/http.js";
 import { defineIntegrationProvider } from "../contract.js";
 import { connectedAccountReference } from "../../sovereignty/glassbox.js";
 import { createMcpClient, mcpClientFromEnv, mcpConfigured } from "./client.js";
-import { CAPABILITIES, discoverCapabilities, runCapability } from "./capabilities.js";
+import { CAPABILITIES, discoverCapabilities, organizationContextFor, runCapability } from "./capabilities.js";
+import { createOrganizationResolver } from "./organizations.js";
+import { createSchemaCache } from "./schema.js";
 
 export const zohoMcpDescriptor = defineIntegrationProvider({
   id: "zoho-mcp",
@@ -44,9 +46,25 @@ function assertScope(scope) {
  * tenant can never resolve to the owner's scope. `clientFor(scope)` returns an MCP client,
  * defaulting to the single worker-configured endpoint.
  */
-export function createZohoMcpAdapter({ env = {}, fetchImpl, getConnection, clientFor, glassbox, timeoutMs } = {}) {
+export function createZohoMcpAdapter({ env = {}, fetchImpl, getConnection, clientFor, glassbox, timeoutMs, configuredOrganization } = {}) {
   const defaultClient = mcpClientFromEnv(env, { fetchImpl, timeoutMs });
   const resolveClient = (scope) => (clientFor ? clientFor(scope) : defaultClient);
+  // Organization context is cached per connection scope and kept separate per product, so a
+  // Books id is never reused for Billing. Deployment configuration may pin a trusted id.
+  const organizationCache = new Map();
+  const organizations = createOrganizationResolver({ cache: organizationCache, configured: configuredOrganization });
+  // Schema caches are keyed by the client that fetched them, so a tenant's schema is never
+  // served from another tenant's connection.
+  const schemasByClient = new WeakMap();
+  function schemasFor(client) {
+    if (!schemasByClient.has(client)) {
+      schemasByClient.set(client, createSchemaCache({ load: async (service, tool) => {
+        const schema = await client.callTool("ZohoMCP_getSchema", { query_params: { service_name: service, tool_names: [tool] } });
+        return schema?.[tool] ?? null;
+      } }));
+    }
+    return schemasByClient.get(client);
+  }
 
   function requireOwned(tenantId) {
     if (typeof tenantId !== "string" || !tenantId) throw fail(401, "authentication_required", "A tenant is required.");
@@ -99,7 +117,9 @@ export function createZohoMcpAdapter({ env = {}, fetchImpl, getConnection, clien
       const base = { actor_type: "customer", tool_id: String(capability).replace(/[^a-z0-9_]/g, "_").slice(0, 64),
         provider: "zoho_mcp", connected_account_ref: ref, permission_scope: "zoho." + (spec?.effect ?? "read") };
       try {
-        const result = await runCapability(client, capability, args, { policy });
+        const result = await runCapability(client, capability, args, {
+          policy, schemas: schemasFor(client), organization: { scope, context: organizations },
+        });
         await glassbox?.record?.({ ...base, event: "tool.succeeded", status: "succeeded", resource_ref: receiptId ?? null });
         return Object.freeze({ receipt_id: receiptId ?? null, ...result });
       } catch (error) {

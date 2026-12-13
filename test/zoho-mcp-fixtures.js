@@ -30,6 +30,9 @@ export function mockMcpServer({ tools = {}, behavior = {} } = {}) {
       const list = Object.values(tools).map((tool) => ({ name: tool.name, description: tool.description ?? "", inputSchema: tool.inputSchema ?? {} }));
       return json({ jsonrpc: "2.0", id: payload.id, result: { tools: list } });
     }
+    if (behavior.failSchema && payload.method === "tools/call" && payload.params?.name === "ZohoMCP_getSchema") {
+      return json({ jsonrpc: "2.0", id: payload.id, result: { isError: true, content: [{ type: "text", text: "schema provider error" }] } });
+    }
     if (payload.method === "tools/call") {
       const { name, arguments: args } = payload.params;
       calls.push({ name, args });

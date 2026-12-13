@@ -10,6 +10,8 @@
 // grant. A provider tool that is not mapped to a capability cannot be executed.
 
 import { fail } from "../../lib/http.js";
+import { createOrganizationResolver } from "./organizations.js";
+import { createSchemaCache, validateArguments } from "./schema.js";
 
 export const EFFECTS = Object.freeze(["read", "write", "financial", "outbound_communication", "delete"]);
 
@@ -105,29 +107,84 @@ export function authorize(capability, policy = {}) {
   return spec;
 }
 
+// One listing per service for the life of this client object; discovery is read-only and the
+// tool set changes rarely, so refetching it on every call is wasted work. A service can
+// expose thousands of tools, so the listing is paged to the end rather than truncated.
+const listingCache = new WeakMap();
+const MAX_LISTING_PAGES = 20;
+
+async function listServiceTools(client, service) {
+  let perClient = listingCache.get(client);
+  if (!perClient) { perClient = new Map(); listingCache.set(client, perClient); }
+  if (!perClient.has(service)) {
+    const names = new Set();
+    for (let page = 1; page <= MAX_LISTING_PAGES; page++) {
+      const listed = await client.callTool("ZohoMCP_listTools", { query_params: { service_name: service, page, page_size: 500 } });
+      for (const tool of listed?.tools ?? []) names.add(tool.name);
+      if (!listed?.has_more) break;
+    }
+    perClient.set(service, names);
+  }
+  return perClient.get(service);
+}
+
+function schemaLoader(client) {
+  return async (service, tool) => {
+    const schema = await client.callTool("ZohoMCP_getSchema", { query_params: { service_name: service, tool_names: [tool] } });
+    return schema?.[tool] ?? null;
+  };
+}
+
 /**
- * Runs one operation end to end: authorize, discover the provider tool, fetch its schema,
- * execute, and return a receipt-shaped result.
+ * Runs one operation end to end: authorize, discover the provider tool, fetch its cached
+ * schema, inject the server-side organization context when the tool needs one, validate the
+ * arguments against the schema, execute, and return a receipt-shaped result.
+ *
+ * `organization` is an optional ({ scope, product }) context. When present, the organization
+ * id is discovered from the tenant's own connection and put into the arguments here; a
+ * client-supplied organization_id can never override it.
  */
-export async function runCapability(client, capability, args, { policy = {}, schemaFirst = true } = {}) {
+export async function runCapability(client, capability, args, { policy = {}, schemaFirst = true, schemas, organization } = {}) {
   const spec = authorize(capability, policy);
   const started = Date.now();
 
-  const tools = await client.callTool("ZohoMCP_listTools", { query_params: { service_name: spec.service, page: 1, page_size: 500 } });
-  const listed = new Set((tools?.tools ?? []).map((tool) => tool.name));
+  const listed = await listServiceTools(client, spec.service);
   const tool = spec.tools.find((name) => listed.has(name));
   if (!tool) {
     throw fail(503, "capability_unavailable", "The provider does not expose this capability.", { capability });
   }
 
+  const resolvedArgs = structuredClone(args ?? {});
   if (schemaFirst) {
-    const schema = await client.callTool("ZohoMCP_getSchema", { query_params: { service_name: spec.service, tool_names: [tool] } });
-    if (!schema || !schema[tool]?.inputSchema) {
-      throw fail(502, "schema_unavailable", "The provider did not return a schema for this tool.", { capability });
+    const cache = schemas ?? createSchemaCache({ load: schemaLoader(client) });
+    const schema = await cache.get(spec.service, tool);
+    // Context injection is keyed by the service the tool belongs to, so Mail only resolves a
+    // mailbox and Books/Billing only resolve an organization when their schema asks for one.
+    if (organization && CONTEXT_SERVICES.has(spec.service)) {
+      const needs = requiredContext(schema.inputSchema);
+      if (needs.organization_id) {
+        if (args?.query_params?.organization_id !== undefined) {
+          throw fail(400, "organization_override_denied", "The organization is chosen by the connection, not by the caller.");
+        }
+        const orgId = await organization.context.resolve(organization.scope, organization.product ?? spec.service, client);
+        resolvedArgs.query_params = { ...(resolvedArgs.query_params ?? {}), organization_id: orgId };
+      }
+      if (needs.accountId) {
+        if (args?.path_variables?.accountId !== undefined && args.path_variables.accountId !== "me") {
+          throw fail(400, "account_override_denied", "The mail account is chosen by the connection, not by the caller.");
+        }
+        const accountId = await organization.context.resolveMailAccount(organization.scope, client);
+        if (!accountId) throw fail(409, "mail_account_required", "No mail account is available on this connection.");
+        resolvedArgs.path_variables = { ...(resolvedArgs.path_variables ?? {}), accountId };
+      }
+    }
+    const problems = validateArguments(schema.inputSchema, resolvedArgs);
+    if (problems.length > 0) {
+      throw fail(400, "invalid_arguments", problems[0], { capability, problems: problems.slice(0, 6) });
     }
   }
 
-  const result = await client.callTool(EXECUTOR, { service_name: spec.service, tool_name: tool, arguments: args });
+  const result = await client.callTool(EXECUTOR, { body: { service_name: spec.service, tool_name: tool, arguments: resolvedArgs } });
   return Object.freeze({
     capability,
     provider_tool: tool,
@@ -139,15 +196,29 @@ export async function runCapability(client, capability, args, { policy = {}, sch
   });
 }
 
+// Services whose tools take a connection-derived context value (organization or mailbox).
+const CONTEXT_SERVICES = new Set(["ZohoBooks", "ZohoBilling", "ZohoMail"]);
+
+// Which connection-derived values a tool requires, read from its schema.
+function requiredContext(inputSchema) {
+  const args = inputSchema?.properties?.body?.properties?.arguments ?? inputSchema;
+  return {
+    organization_id: Boolean(args?.properties?.query_params?.properties?.organization_id),
+    accountId: Boolean(args?.properties?.path_variables?.properties?.accountId),
+  };
+}
+
+/** Builds an organization context for one tenant scope, bound to its own MCP client. */
+export function organizationContextFor({ scope, client, cache, configured }) {
+  return { scope, context: createOrganizationResolver({ cache, configured }) };
+}
+
 /** Discovery view for a UI: which capabilities the server currently exposes. */
 export async function discoverCapabilities(client) {
   const out = {};
   for (const [capability, spec] of Object.entries(CAPABILITIES)) {
     let tools = [];
-    try {
-      const listed = await client.callTool("ZohoMCP_listTools", { query_params: { service_name: spec.service, page: 1, page_size: 500 } });
-      tools = (listed?.tools ?? []).map((tool) => tool.name);
-    } catch { tools = []; }
+    try { tools = [...(await listServiceTools(client, spec.service))]; } catch { tools = []; }
     const available = spec.tools.filter((name) => tools.includes(name));
     out[capability] = Object.freeze({
       service: spec.service,
