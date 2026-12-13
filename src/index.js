@@ -24,6 +24,7 @@ import {
 } from "./lib/http.js";
 import { landingPage, docsPage, consolePage, visibilityPage } from "./web/pages.js";
 import { websiteIntelligencePage } from "./web/website-intelligence.js";
+import { sovereigntyPage } from "./web/sovereignty.js";
 import { authenticate, requireAdmin } from "./lib/auth.js";
 import { issueKey, maskKey } from "./lib/keys.js";
 import { monthlyChargeCents, formatUsd, overageUnits } from "./lib/money.js";
@@ -84,6 +85,7 @@ function handleIndex({ request, url, env }) {
       website: `${base}/`,
       visibility: `${base}/visibility`,
       website_intelligence: `${base}/website-intelligence`,
+      sovereignty: `${base}/sovereignty`,
       docs: `${base}/docs`,
       console: `${base}/console`,
     },
@@ -107,6 +109,11 @@ function handleVisibility({ url }) {
 
 function handleWebsiteIntelligence({ url }) {
   return html(websiteIntelligencePage({ baseUrl: url.origin, ar: url.searchParams.get("lang") === "ar" }),
+    { cache: "public, max-age=300" });
+}
+
+function handleSovereignty({ url }) {
+  return html(sovereigntyPage({ baseUrl: url.origin, ar: url.searchParams.get("lang") === "ar" }),
     { cache: "public, max-age=300" });
 }
 
@@ -244,32 +251,10 @@ async function handleCreateTenant({ request, env }) {
     slug = `${slug}-${tenantId.slice(-6)}`;
   }
 
+  // Account creation is identity only. It issues no API key, opens no subscription and
+  // grants no model, tool or integration access; every protected service checks entitlement
+  // server-side, and API credentials are issued separately to eligible accounts.
   await store.createTenant(env.DB, { id: tenantId, slug, name, email });
-
-  const periodStart = new Date();
-  const periodEnd = new Date(periodStart);
-  periodEnd.setUTCMonth(periodEnd.getUTCMonth() + 1);
-
-  // Mirror this service's pricing into the plans table, then open the free subscription.
-  await store.ensureServicePlans(env.DB, service);
-  await store.ensureFreeSubscription(env.DB, {
-    id: `sub_${crypto.randomUUID().replace(/-/g, "").slice(0, 24)}`,
-    tenantId,
-    service,
-    periodStart: periodStart.toISOString(),
-    periodEnd: periodEnd.toISOString(),
-  });
-
-  const key = await issueKey({ mode: "live", pepper: env.API_KEY_PEPPER });
-  const keyId = `key_${crypto.randomUUID().replace(/-/g, "").slice(0, 24)}`;
-  await store.insertApiKey(env.DB, {
-    id: keyId,
-    tenantId,
-    prefix: key.prefix,
-    secretHash: key.secretHash,
-    mode: key.mode,
-    label: "Default",
-  });
 
   await store.appendAudit(env.DB, {
     tenantId,
@@ -279,18 +264,7 @@ async function handleCreateTenant({ request, env }) {
   });
 
   return json(
-    {
-      tenant: { id: tenantId, slug, name, email, status: "active" },
-      subscription: { service_id: service.id, plan_id: "free", status: "active" },
-      api_key: {
-        id: keyId,
-        key: key.plaintext,
-        mode: key.mode,
-        prefix: key.prefix,
-        warning:
-          "This is the only time the full key is shown. Store it now; a lost key is revoked and replaced, never recovered.",
-      },
-    },
+    { tenant: { id: tenantId, slug, name, email, status: "active" } },
     { status: 201 },
   );
 }
@@ -475,6 +449,7 @@ const ROUTES = [
   { method: "GET", pattern: ["console"], handler: handleConsole },
   { method: "GET", pattern: ["visibility"], handler: handleVisibility },
   { method: "GET", pattern: ["website-intelligence"], handler: handleWebsiteIntelligence },
+  { method: "GET", pattern: ["sovereignty"], handler: handleSovereignty },
   { method: "GET", pattern: ["v1", "services"], handler: handleServices },
   { method: "GET", pattern: ["v1", "services", ":id"], handler: handleService },
   { method: "GET", pattern: ["v1", "pricing"], handler: handlePricing },

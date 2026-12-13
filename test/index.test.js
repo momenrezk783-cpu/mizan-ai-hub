@@ -11,7 +11,6 @@ import test from "node:test";
 import assert from "node:assert/strict";
 
 import worker from "../src/index.js";
-import { KEY_PATTERN } from "../src/lib/keys.js";
 
 const ORIGIN = "https://ai.mizanconsult.com";
 
@@ -370,7 +369,7 @@ test("signup refuses to sell a service that is not sellable", async () => {
 
 /* --------------------------------------------------------------------- signup, end to end */
 
-test("signup creates the tenant and returns the only copy of the key", async () => {
+test("signup creates the tenant as identity only: no API key, no subscription", async () => {
   const response = await post("/v1/tenants", { name: "Acme Ltd", email: "Ops@Acme.example" });
   const body = await response.json();
 
@@ -381,24 +380,34 @@ test("signup creates the tenant and returns the only copy of the key", async () 
   // Emails are normalised at the boundary so a duplicate check cannot be bypassed by case.
   assert.equal(body.tenant.email, "ops@acme.example");
 
-  assert.equal(body.subscription.service_id, "ai-api");
-  assert.equal(body.subscription.plan_id, "free");
-  assert.equal(body.subscription.status, "active");
-
-  assert.match(body.api_key.id, /^key_[0-9a-f]{24}$/);
-  assert.match(body.api_key.key, KEY_PATTERN);
-  assert.equal(body.api_key.mode, "live");
-  assert.match(body.api_key.warning, /only time/i);
+  // Account creation grants no commercial entitlement.
+  assert.equal(body.api_key, undefined);
+  assert.equal(body.subscription, undefined);
 });
 
 test("signup defaults to the sellable service and honours an explicit one", async () => {
-  const implicit = await (await post("/v1/tenants", { name: "A Co", email: "a@co.example" })).json();
-  assert.equal(implicit.subscription.service_id, "ai-api");
+  const implicit = await post("/v1/tenants", { name: "A Co", email: "a@co.example" });
+  assert.equal(implicit.status, 201);
+  const explicit = await post("/v1/tenants", { name: "B Co", email: "b@co.example", service: "ai-api" });
+  assert.equal(explicit.status, 201);
+});
 
-  const explicit = await (
-    await post("/v1/tenants", { name: "B Co", email: "b@co.example", service: "ai-api" })
-  ).json();
-  assert.equal(explicit.subscription.service_id, "ai-api");
+test("signup writes no API key and opens no subscription", async () => {
+  const written = [];
+  const db = fakeDb([
+    { match: /INSERT INTO (api_keys|subscriptions|plans)/, run: (sql) => { written.push(sql.trim().split(/\s+/).slice(0, 3).join(" ")); return { meta: { changes: 1 } }; } },
+  ]);
+  const response = await post("/v1/tenants", { name: "Acme", email: "a@b.co" }, { DB: db });
+  assert.equal(response.status, 201);
+  assert.deepEqual(written, []);
+});
+
+test("a newly created account cannot call the AI API without a key", async () => {
+  const created = await post("/v1/tenants", { name: "C Co", email: "c@co.example" });
+  assert.equal(created.status, 201);
+  // No key was returned, so an unauthenticated call is still refused.
+  const call = await post("/v1/ai/chat/completions", { messages: [{ role: "user", content: "hi" }] });
+  assert.equal(call.status, 401);
 });
 
 test("signup refuses a duplicate email", async () => {
