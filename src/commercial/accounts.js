@@ -22,12 +22,18 @@ function sessionToken(request) {
 export async function accountSession(request, env) {
   const token = sessionToken(request);
   if (!token) throw fail(401, "sign_in_required", "Sign in to your verified account.");
-  const row = await s(env.DB, `SELECT t.id, t.name, a.email, a.locale
+  const row = await s(env.DB, `SELECT t.id, t.name, a.email, a.locale, ma.id AS account_id
     FROM customer_sessions c JOIN commercial_accounts a ON a.tenant_id = c.tenant_id
     JOIN tenants t ON t.id = a.tenant_id
+    LEFT JOIN mizan_accounts ma ON ma.primary_email = a.email
     WHERE c.hash = ? AND c.expires_at > ? AND t.status = 'active'`, await hash(token), now()).first();
   if (!row) throw fail(401, "sign_in_required", "Sign in to your verified account.");
-  return row;
+  // Authentication succeeded; resolve the account's role in this tenant server-side. Role is
+  // null for legacy email-only accounts with no membership row - never assumed to be privileged.
+  const membership = row.account_id
+    ? await s(env.DB, "SELECT role FROM mizan_memberships WHERE account_id = ? AND tenant_id = ? AND status = 'active'", row.account_id, row.id).first()
+    : null;
+  return { id: row.id, name: row.name, email: row.email, locale: row.locale, accountId: row.account_id ?? null, role: membership?.role ?? null };
 }
 
 export async function beginLogin({ request, env, url, execCtx }) {

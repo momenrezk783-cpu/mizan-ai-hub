@@ -9,6 +9,8 @@ import { runFreeSync } from "./discovery/run.js";
 import { currentPeriod, fail, json, optionalString, readJson, requireEmail, requireString } from "../lib/http.js";
 import { requireAdmin, authenticate } from "../lib/auth.js";
 import { accountSession, beginLogin, logout, sameOrigin, verifyLogin } from "./accounts.js";
+import { membershipsRoute, sessionRoute, switchTenantRoute, tokenRoute, logoutRoute, revokeRoute } from "../identity/routes.js";
+import { registerClient } from "../identity/auth.js";
 import { complete, modelStatus, probe } from "./inference.js";
 import { confirmFixtureTopup, createTopup, reconcilePayments, refundTopup, topupOptions, webhook } from "./payments.js";
 import { paymentMode } from "./processors.js";
@@ -230,6 +232,13 @@ export async function dispatchCommercial(ctx, keyHandlers) {
     const account = await accountSession(request, env);
     return json(await freeQuotaStatus(env.DB, { tenantId: account.id, userId: account.email, env }), { headers: { "cache-control": "no-store" } });
   }
+  // Central authentication contract. Identity and tenant context only - no inference or billing.
+  if (endpoint === "POST /v1/auth/token") return tokenRoute(ctx);
+  if (endpoint === "GET /v1/auth/session") return sessionRoute(ctx);
+  if (endpoint === "GET /v1/auth/memberships") return membershipsRoute(ctx);
+  if (endpoint === "POST /v1/auth/tenant") return switchTenantRoute(ctx);
+  if (endpoint === "POST /v1/auth/logout") return logoutRoute(ctx);
+  if (endpoint === "POST /v1/auth/revoke") return revokeRoute(ctx);
   await ensureEnvironment(env);
   switch (endpoint) {
     case "GET /v1/tools": {
@@ -279,6 +288,18 @@ export async function dispatchCommercial(ctx, keyHandlers) {
     if (decision && request.method === "POST") {
       const body = await readJson(request);
       return json(await decideFreeProvider(env.DB, decodeURIComponent(decision[1]), { action: body.action, note: body.note }), { headers: { "cache-control": "no-store" } });
+    }
+    throw fail(404, "not_found", "No such admin route.");
+  }
+  if (path.startsWith("/v1/admin/auth-clients")) {
+    requireAdmin(request, env);
+    if (endpoint === "GET /v1/admin/auth-clients") {
+      const { results } = await s(env.DB, "SELECT id, name, product, redirect_uris, status FROM mizan_auth_clients ORDER BY id").all();
+      return json({ clients: results }, { headers: { "cache-control": "no-store" } });
+    }
+    if (endpoint === "POST /v1/admin/auth-clients") {
+      const body = await readJson(request);
+      return json(await registerClient(env, { id: body.id, name: body.name, product: body.product, redirectUris: body.redirect_uris }), { headers: { "cache-control": "no-store" } });
     }
     throw fail(404, "not_found", "No such admin route.");
   }
