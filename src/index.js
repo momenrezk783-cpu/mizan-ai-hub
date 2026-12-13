@@ -33,6 +33,7 @@ import * as store from "./lib/store.js";
 import { commercialPage } from "./web/commercial.js";
 import { operatorPage } from "./web/operator.js";
 import { commercialStatus, dispatchCommercial, managed, reconcile } from "./commercial/routes.js";
+import { googleCallback, googleStart } from "./identity/routes.js";
 import { probe } from "./commercial/inference.js";
 import { bodyJson, fixture } from "./commercial/shared.js";
 import { apiDiscoveryResponse, applyApiDiscoveryLinks } from "./discovery/api.js";
@@ -553,6 +554,8 @@ async function dispatch(request, env, execCtx, url, requestId) {
   if (visibility) return visibility;
 
   if (managed(env)) {
+    if (request.method === "GET" && segments.join("/") === "auth/google/start") return googleStart({ request, env, url });
+    if (request.method === "GET" && segments.join("/") === "auth/google/callback") return googleCallback({ request, env, url });
     if (request.method === "GET" && segments.join("/") === "marketplace") return html(marketplacePage({baseUrl:url.origin,ar:url.searchParams.get("lang")==="ar"}));
     if (request.method === "GET" && segments.join("/") === "admin/commercial") return html(operatorPage());
     if (request.method === "GET" && (

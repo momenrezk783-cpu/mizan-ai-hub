@@ -113,6 +113,7 @@ curl ${esc(baseUrl)}/v1/chat/completions \\
 <div class="hero"><div class="wrap">
   <h1>${l("Customer account", "حساب العميل")}</h1>
   <p id="status">${l("Checking service status…", "جارٍ التحقق من حالة الخدمة…")}</p>
+  <p><a class="btn primary" href="/auth/google/start">${l("Sign in with Google", "سجّل الدخول بحساب Google")}</a></p>
   <form class="stack" id="login">${name}${email}
     <details><summary>${l("Link an existing Hub account", "اربط حساب ميزان الحالي")}</summary>
     ${formLabel(l("Existing API key", "مفتاح API الحالي"), '<input name="legacy_key" type="password" autocomplete="off">')}</details>
