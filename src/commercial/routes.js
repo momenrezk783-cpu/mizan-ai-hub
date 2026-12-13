@@ -1,8 +1,10 @@
 import { discoverTools, toolReceipt, toolsAccount, runTool } from "./marketplace-tools.js";
 import { connectionAccount } from "./connections.js";
 import { publicSkills, marketplaceAccount } from "./marketplace.js";
-import { fetchPublicCatalog } from "./public-catalog.js";
-import { currentPeriod, fail, json, optionalString, requireEmail, requireString } from "../lib/http.js";
+import { getPublicCatalog, getCatalogEntries } from "./catalog-store.js";
+import { buildFreeCatalog } from "./free-models.js";
+import { freeQuotaStatus, runFreeCompletion } from "./free-gateway.js";
+import { currentPeriod, fail, json, optionalString, readJson, requireEmail, requireString } from "../lib/http.js";
 import { requireAdmin, authenticate } from "../lib/auth.js";
 import { accountSession, beginLogin, logout, sameOrigin, verifyLogin } from "./accounts.js";
 import { complete, modelStatus, probe } from "./inference.js";
@@ -199,13 +201,29 @@ export async function dispatchCommercial(ctx, keyHandlers) {
   const endpoint = request.method + " " + path;
   if (!path.startsWith("/v1/")) return null;
   if (endpoint === "GET /v1/catalog") {
-    try { return json(await fetchPublicCatalog(),{headers:{"cache-control":"public, max-age=300"}}); }
+    try { return json(await getPublicCatalog({ db: env.DB }),{headers:{"cache-control":"public, max-age=60"}}); }
     catch { throw fail(503,"catalog_unavailable","Model catalog is temporarily unavailable."); }
   }
   if (endpoint === "GET /v1/deployment-options") {
     return json(publicDeploymentOptions(env), { headers: { "cache-control": "public, max-age=300" } });
   }
   if (endpoint === "GET /v1/marketplace") return json({skills:publicSkills()});
+  if (endpoint === "GET /v1/free/models") {
+    const entries = await getCatalogEntries({ db: env.DB });
+    const catalog = buildFreeCatalog(entries);
+    return json({ ...catalog, verified_at: new Date().toISOString() }, { headers: { "cache-control": "public, max-age=60" } });
+  }
+  if (endpoint === "POST /v1/free/chat") {
+    const account = await accountSession(request, env);
+    await rate(env.DB, "free-chat:" + account.id, 20, 60);
+    const entries = await getCatalogEntries({ db: env.DB });
+    const result = await runFreeCompletion({ env, tenantId: account.id, userId: account.email, body: await readJson(request), entries });
+    return json(result, { headers: { "cache-control": "no-store" } });
+  }
+  if (endpoint === "GET /v1/free/quota") {
+    const account = await accountSession(request, env);
+    return json(await freeQuotaStatus(env.DB, { tenantId: account.id, userId: account.email, env }), { headers: { "cache-control": "no-store" } });
+  }
   await ensureEnvironment(env);
   switch (endpoint) {
     case "GET /v1/tools": {
