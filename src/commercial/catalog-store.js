@@ -19,6 +19,7 @@ import { catalogQuotes, pricingPolicy } from "./public-catalog.js";
 
 const SOURCE_URL = "https://openrouter.ai/api/v1/models";
 const ROW_ID = "public_catalog";
+const ENTRIES_ROW = "public_catalog_entries";
 const MEMORY_TTL_MS = 5 * 60 * 1000;   // how long a fresh result is reused without refetching
 const COOLDOWN_MS = 60 * 1000;         // minimum gap between refresh attempts after a failure
 const SNAPSHOT_MAX_AGE_MS = 24 * 60 * 60 * 1000; // older persisted snapshots are still served, but marked stale
@@ -55,7 +56,54 @@ async function fetchFresh(fetcher) {
   if (!isComplete(body)) throw new Error("catalog_source_incomplete");
   const models = catalogQuotes(body.data);
   if (!models.length) throw new Error("catalog_source_invalid");
-  return Object.freeze({ models, fetchedAt: new Date().toISOString() });
+  return Object.freeze({ models, entries: body.data, fetchedAt: new Date().toISOString() });
+}
+
+// The raw upstream entries (id, pricing, architecture) for the current catalog, from the same
+// layers as the quoted catalog. Free eligibility is decided from these, never from quotes.
+let entryMemory = null;
+let entryAttemptAt = 0;
+
+export async function getCatalogEntries({ db = null, fetcher = fetch, now = Date.now } = {}) {
+  if (entryMemory && now() - entryMemory.at < MEMORY_TTL_MS) return entryMemory.entries;
+  if (now() - entryAttemptAt >= COOLDOWN_MS) {
+    entryAttemptAt = now();
+    try {
+      const response = await fetcher(SOURCE_URL, {
+        headers: { accept: "application/json" }, redirect: "error",
+        signal: AbortSignal.timeout(8000), cf: { cacheEverything: true, cacheTtl: 300 },
+      });
+      if (response.ok) {
+        const body = await response.json();
+        if (isComplete(body)) {
+          const entries = Object.freeze(body.data);
+          entryMemory = { entries, at: now() };
+          await writeEntries(db, entries);
+          return entries;
+        }
+      }
+    } catch { /* fall through */ }
+  }
+  const persisted = await readEntries(db);
+  return persisted ?? Object.freeze([]);
+}
+
+async function readEntries(db) {
+  if (!db) return null;
+  try {
+    const row = await db.prepare("SELECT payload FROM catalog_snapshots WHERE id = ?").bind(ENTRIES_ROW).first();
+    const parsed = row?.payload ? JSON.parse(row.payload) : null;
+    return Array.isArray(parsed?.entries) && parsed.entries.length ? Object.freeze(parsed.entries) : null;
+  } catch { return null; }
+}
+
+async function writeEntries(db, entries) {
+  if (!db) return;
+  try {
+    await db.prepare("INSERT INTO catalog_snapshots (id, payload, updated_at) VALUES (?, ?, ?) \
+      ON CONFLICT(id) DO UPDATE SET payload = excluded.payload, updated_at = excluded.updated_at")
+      .bind(ENTRIES_ROW, JSON.stringify({ entries }), Math.floor(Date.now() / 1000)).run();
+  } catch { /* best effort */ }
 }
 
 async function readSnapshot(db) {
