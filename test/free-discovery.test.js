@@ -194,3 +194,123 @@ test("the public provider catalog is reachable without authentication", async (t
   assert.ok(body.groups.free_api && body.groups.free_website_only);
   assert.match(body.note, /Mizan does not provide inference/);
 });
+
+// ---- regression: every customer-relevant field participates in the content hash ----------
+//
+// A provider edit that changes only one field (name and model list unchanged) must still be
+// detected and persisted. Each case mutates exactly one field from the baseline provider.
+
+const hashCases = [
+  ["signup URL", { url: "https://alpha.example/signup" }],
+  ["website URL", { url: "https://alpha.example/website" }],
+  ["docs URL", { docs_url: "https://alpha.example/docs-v2" }],
+  ["base URL", { base_url: "https://api.alpha.example/v2" }],
+  ["access method", { access_method: "login" }],
+  ["channel", { channel: "web" }],
+  ["free type", { free_type: "Trial credits" }],
+  ["card required", { card_required: true }],
+  ["upstream status", { status: "beta" }],
+  ["upstream verified", { verified: "2026-12-09" }],
+  ["verified method", { verified_method: "operator-review" }],
+  ["notes", { notes: "now documents a data-retention limit" }],
+  ["retention policy", { retention_policy: "30 days" }],
+  ["training policy", { training_policy: "no training on inputs" }],
+];
+
+for (const [label, patch] of hashCases) {
+  test(`a change to the ${label} alone is detected and persisted`, async (t) => {
+    const db = await freshDb(t);
+    const baselineProvider = provider("Alpha", { notes: "initial", status: "active", verified_method: "docs" });
+    await syncSource(db, source([baselineProvider]));
+    const id = (await db.prepare("SELECT id FROM free_providers").first()).id;
+    const before = await db.prepare("SELECT content_hash FROM free_providers WHERE id = ?").bind(id).first();
+
+    // Same name, same models, one changed field.
+    const summary = await syncSource(db, source([provider("Alpha", { notes: "initial", status: "active", verified_method: "docs", ...patch })]));
+    assert.equal(summary.changed, 1, `${label} change must be detected`);
+    const after = await db.prepare("SELECT content_hash FROM free_providers WHERE id = ?").bind(id).first();
+    assert.notEqual(after.content_hash, before.content_hash, `${label} must change the content hash`);
+  });
+}
+
+test("an unchanged provider is not rewritten (hash is stable)", async (t) => {
+  const db = await freshDb(t);
+  const p = provider("Alpha", { notes: "same", status: "active" });
+  await syncSource(db, source([p]));
+  const summary = await syncSource(db, source([p]));
+  assert.equal(summary.unchanged, 1);
+  assert.equal(summary.changed, 0);
+});
+
+test("evidence URL changes are persisted even when name and models are unchanged", async (t) => {
+  const db = await freshDb(t);
+  await syncSource(db, source([provider("Alpha")]));
+  const id = (await db.prepare("SELECT id FROM free_providers").first()).id;
+  const before = JSON.parse((await db.prepare("SELECT evidence_urls FROM free_providers WHERE id = ?").bind(id).first()).evidence_urls);
+  // A new docs URL becomes new evidence; the provider name and model list are identical.
+  const summary = await syncSource(db, source([provider("Alpha", { docs_url: "https://alpha.example/new-docs" })]));
+  assert.equal(summary.changed, 1);
+  const after = JSON.parse((await db.prepare("SELECT evidence_urls FROM free_providers WHERE id = ?").bind(id).first()).evidence_urls);
+  assert.ok(after.length > before.length && after.includes("https://alpha.example/new-docs"));
+});
+
+test("policy fields are stored as claims and refreshed on change", async (t) => {
+  const db = await freshDb(t);
+  await syncSource(db, source([provider("Alpha", { retention_policy: "30 days", training_policy: "none" })]));
+  const id = (await db.prepare("SELECT id FROM free_providers").first()).id;
+  const first = await db.prepare("SELECT retention_policy, training_policy FROM free_providers WHERE id = ?").bind(id).first();
+  assert.deepEqual([first.retention_policy, first.training_policy], ["30 days", "none"]);
+  await syncSource(db, source([provider("Alpha", { retention_policy: "90 days", training_policy: "none" })]));
+  const second = await db.prepare("SELECT retention_policy FROM free_providers WHERE id = ?").bind(id).first();
+  assert.equal(second.retention_policy, "90 days");
+});
+
+// ---- regression: outages and operator decisions -----------------------------------------
+
+test("a partial/truncated upstream payload cannot overwrite last-known-good data", async (t) => {
+  const db = await freshDb(t);
+  await syncSource(db, source([provider("Alpha"), provider("Beta")]));
+  // A catalog that parses but is empty is rejected as source_empty before any write.
+  const empty = createFreeInferenceSource({ fetcher: async (url) => url.endsWith("schema.json") ? Response.json(schema) : Response.json({ providers: [] }) });
+  await assert.rejects(syncSource(db, empty), /source_empty/);
+  const rows = await db.prepare("SELECT name FROM free_providers ORDER BY name").all();
+  assert.deepEqual(rows.results.map((r) => r.name), ["Alpha", "Beta"]);
+});
+
+test("operator decisions survive a subsequent upstream change", async (t) => {
+  const db = await freshDb(t);
+  const { decideFreeProvider } = await import("../src/commercial/discovery/admin.js");
+  await syncSource(db, source([provider("Alpha")]));
+  const id = (await db.prepare("SELECT id FROM free_providers").first()).id;
+  await decideFreeProvider(db, id, { action: "approve", note: "checked by hand" });
+  await decideFreeProvider(db, id, { action: "enable" });
+  // Upstream changes several hashed fields at once.
+  await syncSource(db, source([provider("Alpha", { notes: "upstream changed", status: "beta", docs_url: "https://alpha.example/v2" })]));
+  const row = await db.prepare("SELECT mizan_enabled, mizan_approved, verification, notes FROM free_providers WHERE id = ?").bind(id).first();
+  assert.deepEqual([row.mizan_enabled, row.mizan_approved, row.verification], [1, 1, "validated"]);
+  assert.equal(row.notes, "upstream changed");
+});
+
+// ---- regression: website-only vs API classification ------------------------------------
+
+test("website-only versus free API is decided by channel/access, never by the free label", () => {
+  const webOnly = classifyProvider({ free_type: "Rate-limited free", access_method: "bundled", channel: "web" });
+  assert.deepEqual([webOnly.freeAccessType, webOnly.connectionMethod], ["free_website_only", "external_only"]);
+  const webChannel = classifyProvider({ free_type: "Rate-limited free", access_method: "api_key", channel: "web" });
+  assert.equal(webChannel.freeAccessType, "free_website_only");
+  const api = classifyProvider({ free_type: "Rate-limited free", access_method: "api_key", channel: "api" });
+  assert.deepEqual([api.freeAccessType, api.connectionMethod], ["free_api", "own_api_key"]);
+});
+
+// ---- regression: discovery needs no inference credentials ------------------------------
+
+test("public provider discovery needs no inference credentials or paid configuration", async (t) => {
+  const preview = await freshPreview(t);
+  // The preview bindings deliberately omit UPSTREAM_API_KEY, INFERENCE_ENABLED and any balance.
+  assert.equal(preview.bindings.UPSTREAM_API_KEY, undefined);
+  assert.equal(preview.bindings.INFERENCE_ENABLED, undefined);
+  for (const path of ["/v1/free/providers", "/v1/free/models"]) {
+    const response = await preview.runtime.dispatchFetch(preview.origin + path, { headers: {} });
+    assert.equal(response.status, 200, `${path} must work without inference credentials`);
+  }
+});

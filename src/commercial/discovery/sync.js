@@ -18,11 +18,29 @@ function providerKey(sourceId, name) {
   return sourceId + ":" + name.trim().toLowerCase();
 }
 
+// Every customer-relevant field must participate, or an upstream edit to (say) the signup or
+// docs URL, the evidence list, the access classification or a policy field would be silently
+// dropped because the provider name and model list happened to stay the same.
 async function providerHash(provider) {
-  return await hashHex(JSON.stringify([provider.name, provider.website, provider.docsUrl, provider.baseUrl,
-    provider.upstreamFreeType, provider.upstreamAccessMethod, provider.upstreamChannel, provider.cardRequired,
-    provider.upstreamStatus, provider.upstreamVerified, provider.upstreamVerifiedMethod, provider.notes,
-    provider.models.map((m) => [m.name, m.cost, m.contextTokens, m.rpm, m.rpd])]));
+  const classification = classifyProvider({
+    free_type: provider.upstreamFreeType, access_method: provider.upstreamAccessMethod, channel: provider.upstreamChannel,
+  });
+  const fields = {
+    name: provider.name,
+    website: provider.website,
+    docsUrl: provider.docsUrl,
+    signupUrl: provider.signupUrl,
+    baseUrl: provider.baseUrl,
+    evidenceUrls: [...(provider.evidenceUrls ?? [])].sort(),
+    classification: [classification.freeAccessType, classification.connectionMethod],
+    upstream: [provider.upstreamFreeType, provider.upstreamAccessMethod, provider.upstreamChannel],
+    cardRequired: provider.cardRequired,
+    status: [provider.upstreamStatus, provider.upstreamVerified, provider.upstreamVerifiedMethod],
+    policies: [provider.retentionPolicy ?? null, provider.trainingPolicy ?? null],
+    notes: provider.notes,
+    models: provider.models.map((m) => [m.name, m.cost, m.contextTokens, m.modality, m.rpm, m.tpm, m.rpd, m.tpd, m.verified]),
+  };
+  return await hashHex(JSON.stringify(fields));
 }
 
 /**
@@ -72,14 +90,15 @@ export async function syncSource(db, adapter, { now = () => Math.floor(Date.now(
     if (!prior) {
       statements.push(db.prepare(`INSERT INTO free_providers (id, source_id, name, website, docs_url, signup_url, base_url,
         free_access_type, connection_method, upstream_free_type, upstream_access_method, upstream_channel, card_required,
-        notes, upstream_status, upstream_verified, upstream_verified_method, evidence_urls,
+        notes, upstream_status, upstream_verified, upstream_verified_method, evidence_urls, retention_policy, training_policy,
         verification, first_seen_at, last_seen_at, changed_at, content_hash)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
         .bind(id, adapter.id, provider.name, provider.website, provider.docsUrl, provider.signupUrl, provider.baseUrl,
           classification.freeAccessType, classification.connectionMethod, provider.upstreamFreeType,
           provider.upstreamAccessMethod, provider.upstreamChannel,
           provider.cardRequired === null ? null : Number(provider.cardRequired), provider.notes,
           provider.upstreamStatus, provider.upstreamVerified, provider.upstreamVerifiedMethod, evidence,
+          provider.retentionPolicy ?? null, provider.trainingPolicy ?? null,
           fullyClassified ? "imported" : "pending_review", timestamp, timestamp, timestamp, contentHash));
       history.push(["added", id, { free_access_type: classification.freeAccessType, connection_method: classification.connectionMethod, reasons: classification.reasons }]);
       summary.added += 1;
@@ -88,13 +107,14 @@ export async function syncSource(db, adapter, { now = () => Math.floor(Date.now(
       statements.push(db.prepare(`UPDATE free_providers SET name = ?, website = ?, docs_url = ?, signup_url = ?, base_url = ?,
         free_access_type = ?, connection_method = ?, upstream_free_type = ?, upstream_access_method = ?, upstream_channel = ?,
         card_required = ?, notes = ?, upstream_status = ?, upstream_verified = ?, upstream_verified_method = ?,
-        evidence_urls = ?, last_seen_at = ?, changed_at = ?, content_hash = ?
+        evidence_urls = ?, retention_policy = ?, training_policy = ?, last_seen_at = ?, changed_at = ?, content_hash = ?
         WHERE id = ?`)
         .bind(provider.name, provider.website, provider.docsUrl, provider.signupUrl, provider.baseUrl,
           classification.freeAccessType, classification.connectionMethod, provider.upstreamFreeType,
           provider.upstreamAccessMethod, provider.upstreamChannel,
           provider.cardRequired === null ? null : Number(provider.cardRequired), provider.notes,
           provider.upstreamStatus, provider.upstreamVerified, provider.upstreamVerifiedMethod, evidence,
+          provider.retentionPolicy ?? null, provider.trainingPolicy ?? null,
           timestamp, timestamp, contentHash, id));
       history.push(["changed", id, { verification_kept: prior.verification, enabled_kept: prior.mizan_enabled }]);
       summary.changed += 1;

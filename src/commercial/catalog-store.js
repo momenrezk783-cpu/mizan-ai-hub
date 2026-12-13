@@ -170,4 +170,4 @@ export async function getPublicCatalog({ db = null, fetcher = fetch, now = Date.
 }
 
 // Test hook: reset the isolate-local state between cases.
-export function __resetCatalogState() { memory = null; lastAttemptAt = 0; inFlight = null; }
+export function __resetCatalogState() { memory = null; lastAttemptAt = 0; inFlight = null; entryMemory = null; entryAttemptAt = 0; }

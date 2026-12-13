@@ -120,3 +120,20 @@ test("quota status reports remaining without consuming", async () => {
   assert.equal(status.user_remaining, 4);
   assert.ok(status.resets_at);
 });
+
+test("a served free request never mutates a paid balance, wallet or settlement table", async () => {
+  const touched = [];
+  const base = usageDb();
+  const trackingDb = {
+    prepare(sql) {
+      touched.push(sql);
+      return base.prepare(sql);
+    },
+  };
+  const result = await runFreeCompletion({ env, tenantId: "t1", userId: "a@x", body: body(), entries, fetcher: okProvider([]), db: trackingDb });
+  assert.equal(result.content, "hello");
+  // Every statement in a free call is confined to the dedicated free_usage table.
+  assert.ok(touched.length > 0);
+  assert.ok(touched.every((sql) => /free_usage/.test(sql)), "free path touched a non-free table: " + touched.join(" | "));
+  assert.ok(!touched.some((sql) => /(credit_wallet|wallet|piastres|inference_reservations|usage_events|credit_topups)/.test(sql)));
+});

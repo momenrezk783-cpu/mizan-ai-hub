@@ -89,6 +89,9 @@ function normalizeProvider(provider) {
     upstreamVerified: provider.verified ?? null,
     upstreamVerifiedMethod: provider.verified_method ?? null,
     evidenceUrls: [...new Set(evidence)],
+    // Policy claims are stored as claims (NULL when upstream does not state them), never inferred.
+    retentionPolicy: typeof provider.retention_policy === "string" ? provider.retention_policy.slice(0, 500) : null,
+    trainingPolicy: typeof provider.training_policy === "string" ? provider.training_policy.slice(0, 500) : null,
     models: Array.isArray(provider.models) ? provider.models.filter((m) => m && typeof m.name === "string").map(normalizeModel) : [],
   };
 }
