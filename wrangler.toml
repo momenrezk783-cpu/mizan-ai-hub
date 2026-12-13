@@ -48,7 +48,7 @@ CUSTOMER_MANAGED_KEYS_ENABLED = "false"
 CUSTOMER_HOSTED_ENABLED = "false"
 
 [triggers]
-crons = ["*/5 * * * *", "*/3 * * * *"]
+crons = ["*/5 * * * *", "*/3 * * * *", "17 3 * * *"]
 
 # --- Production -------------------------------------------------------------
 # Route and custom domain are intentionally absent until the DNS gate is approved.

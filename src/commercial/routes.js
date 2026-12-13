@@ -4,6 +4,8 @@ import { publicSkills, marketplaceAccount } from "./marketplace.js";
 import { getPublicCatalog, getCatalogEntries } from "./catalog-store.js";
 import { buildFreeCatalog } from "./free-models.js";
 import { freeQuotaStatus, runFreeCompletion } from "./free-gateway.js";
+import { adminFreeSources, decideFreeProvider, publicFreeProviders } from "./discovery/admin.js";
+import { runFreeSync } from "./discovery/run.js";
 import { currentPeriod, fail, json, optionalString, readJson, requireEmail, requireString } from "../lib/http.js";
 import { requireAdmin, authenticate } from "../lib/auth.js";
 import { accountSession, beginLogin, logout, sameOrigin, verifyLogin } from "./accounts.js";
@@ -213,6 +215,10 @@ export async function dispatchCommercial(ctx, keyHandlers) {
     const catalog = buildFreeCatalog(entries);
     return json({ ...catalog, verified_at: new Date().toISOString() }, { headers: { "cache-control": "public, max-age=60" } });
   }
+  if (endpoint === "GET /v1/free/providers") {
+    const type = url.searchParams.get("type");
+    return json(await publicFreeProviders(env.DB, { freeAccessType: type }), { headers: { "cache-control": "public, max-age=60" } });
+  }
   if (endpoint === "POST /v1/free/chat") {
     const account = await accountSession(request, env);
     await rate(env.DB, "free-chat:" + account.id, 20, 60);
@@ -261,6 +267,20 @@ export async function dispatchCommercial(ctx, keyHandlers) {
   }
   if (path.startsWith("/v1/webhooks/") && request.method === "POST") {
     return webhook({ ...ctx, provider: path.split("/")[3] });
+  }
+  if (path.startsWith("/v1/admin/free-sources")) {
+    requireAdmin(request, env);
+    if (endpoint === "GET /v1/admin/free-sources") return json(await adminFreeSources(env.DB), { headers: { "cache-control": "no-store" } });
+    if (endpoint === "POST /v1/admin/free-sources/sync") {
+      const results = await runFreeSync(env.DB);
+      return json({ results }, { headers: { "cache-control": "no-store" } });
+    }
+    const decision = /^\/v1\/admin\/free-sources\/([^/]+)$/.exec(path);
+    if (decision && request.method === "POST") {
+      const body = await readJson(request);
+      return json(await decideFreeProvider(env.DB, decodeURIComponent(decision[1]), { action: body.action, note: body.note }), { headers: { "cache-control": "no-store" } });
+    }
+    throw fail(404, "not_found", "No such admin route.");
   }
   if (path.startsWith("/v1/admin/commercial/")) {
     requireAdmin(request, env);
