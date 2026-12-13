@@ -207,17 +207,13 @@ form.addEventListener("submit", async (event) => {
     const body = await response.json();
     if (!response.ok) throw new Error(body?.error?.message || "Could not create the account.");
     form.hidden = true;
-    document.getElementById("keyValue").textContent = body.api_key.key;
+    document.getElementById("accountEmail").textContent = body.tenant.email;
     out.hidden = false;
   } catch (error) {
     err.textContent = error.message;
     button.disabled = false;
-    button.textContent = "Create free account";
+    button.textContent = "Create account";
   }
-});
-document.getElementById("copy").addEventListener("click", async () => {
-  await navigator.clipboard.writeText(document.getElementById("keyValue").textContent);
-  document.getElementById("copy").textContent = "Copied";
 });
 `;
 
@@ -263,19 +259,18 @@ document.getElementById("copy").addEventListener("click", async () => {
 </div></section>
 
 <section id="start"><div class="wrap">
-  <h2>Start free</h2>
-  <p>50,000 tokens a month, no card, no sales call. A key is issued immediately.</p>
+  <h2>Create an account</h2>
+  <p>No card, no sales call. An account gives you the dashboard and public product information; API access and model usage are separate and require entitlement.</p>
   <form class="stack" id="signup">
     <div><label for="name">Company or project name</label><input id="name" name="name" type="text" required maxlength="100" autocomplete="organization"></div>
     <div><label for="email">Work email</label><input id="email" name="email" type="email" required maxlength="254" autocomplete="email"></div>
-    <button class="btn primary" type="submit">Create free account</button>
+    <button class="btn primary" type="submit">Create account</button>
     <div class="err" id="err"></div>
   </form>
   <div id="out" hidden>
-    <h3 style="margin-top:8px">Your API key</h3>
-    <p class="note">This is the only time the full key is shown. Store it somewhere safe — a lost key is revoked and replaced, never recovered.</p>
-    <div class="keybox" id="keyValue"></div>
-    <div class="cta"><button class="btn" id="copy" type="button">Copy key</button><a class="btn" href="/console">Open console</a></div>
+    <h3 style="margin-top:8px">Account created</h3>
+    <p class="note">Verify <span id="accountEmail"></span> from the link we send before signing in. No API key is issued at signup.</p>
+    <div class="cta"><a class="btn" href="/account">Go to sign in</a></div>
   </div>
 </div></section>
 

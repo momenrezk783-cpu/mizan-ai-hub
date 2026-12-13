@@ -84,12 +84,13 @@ test("the landing page publishes the real prices", async () => {
   assert.match(html, /per 1M|1M/);
 });
 
-test("the landing page says what the free tier gives and how to start", async () => {
+test("the landing page offers account creation without promising a key", async () => {
   const html = await (await browser("/")).text();
 
-  assert.match(html, /50,000 tokens/);
   assert.match(html, /id="signup"/);
-  assert.match(html, /Create free account/);
+  assert.match(html, /Create account/);
+  // Account creation is identity only; it must not advertise an immediate API key.
+  assert.doesNotMatch(html, /A key is issued immediately/);
 });
 
 test("the landing page shows the roadmap without selling it", async () => {

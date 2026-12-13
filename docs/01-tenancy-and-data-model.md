@@ -67,8 +67,10 @@ rate of `$0.002` per 1,000 tokens is stored as `2` per token.
 ### `subscriptions`
 
 `UNIQUE(tenant_id, service_id)` — one active plan per service per tenant. Foreign key to
-`plans`. Signup opens the free subscription automatically; changing plan updates this row
-rather than appending, because plan history belongs in the audit log.
+`plans`. Account creation does **not** open a subscription: identity and commercial
+entitlement are separate, so a new account has no plan, no API key and no model access until
+it is explicitly entitled. Changing plan updates this row rather than appending, because plan
+history belongs in the audit log.
 
 ### `usage_events` — the billing source of truth
 
