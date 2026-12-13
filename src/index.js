@@ -26,6 +26,7 @@ import { landingPage, docsPage, consolePage, visibilityPage } from "./web/pages.
 import { websiteIntelligencePage } from "./web/website-intelligence.js";
 import { sovereigntyPage } from "./web/sovereignty.js";
 import { authenticate, requireAdmin } from "./lib/auth.js";
+import { runFreeSync } from "./commercial/discovery/run.js";
 import { issueKey, maskKey } from "./lib/keys.js";
 import { monthlyChargeCents, formatUsd, overageUnits } from "./lib/money.js";
 import * as store from "./lib/store.js";
@@ -586,7 +587,9 @@ async function dispatch(request, env, execCtx, url, requestId) {
 export default {
   async scheduled(controller, env, ctx) {
     if (!managed(env)) return;
-    ctx.waitUntil(controller.cron === "*/5 * * * *" ? probe(env) : reconcile(env));
+    ctx.waitUntil(controller.cron === "*/5 * * * *" ? probe(env)
+      : controller.cron === "17 3 * * *" ? runFreeSync(env.DB)
+      : reconcile(env));
   },
   async fetch(request, env, execCtx) {
     const requestId = crypto.randomUUID();
