@@ -1,7 +1,7 @@
 import { discoverTools, toolReceipt, toolsAccount, runTool } from "./marketplace-tools.js";
 import { connectionAccount } from "./connections.js";
 import { publicSkills, marketplaceAccount } from "./marketplace.js";
-import { fetchPublicCatalog } from "./public-catalog.js";
+import { getPublicCatalog } from "./catalog-store.js";
 import { currentPeriod, fail, json, optionalString, requireEmail, requireString } from "../lib/http.js";
 import { requireAdmin, authenticate } from "../lib/auth.js";
 import { accountSession, beginLogin, logout, sameOrigin, verifyLogin } from "./accounts.js";
@@ -199,7 +199,7 @@ export async function dispatchCommercial(ctx, keyHandlers) {
   const endpoint = request.method + " " + path;
   if (!path.startsWith("/v1/")) return null;
   if (endpoint === "GET /v1/catalog") {
-    try { return json(await fetchPublicCatalog(),{headers:{"cache-control":"public, max-age=300"}}); }
+    try { return json(await getPublicCatalog({ db: env.DB }),{headers:{"cache-control":"public, max-age=60"}}); }
     catch { throw fail(503,"catalog_unavailable","Model catalog is temporarily unavailable."); }
   }
   if (endpoint === "GET /v1/deployment-options") {
