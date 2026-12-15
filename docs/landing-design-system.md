@@ -8,8 +8,9 @@ server-rendered document with a small progressive-enhancement script and no depe
 **The Workbench.** The page treats AI Hub as an operating surface, not a chatbot: a request
 enters, a route and limits are resolved, a model answers, a governed tool may run, and a
 receipt remains. The visual language is technical-editorial: precise rules, numbered
-sections, mono labels, warm brass against near-black green, and a mint signal reserved for
-verified or live states.
+sections, mono labels, deep ink and cobalt on warm paper, and a deep-green signal reserved
+for verified or live states. The closing footer is the one dark band, so the page ends on a
+grounded note.
 
 The page borrows TypeUI's discipline - demonstrate the product, keep one visual system,
 make each section earn its place - without borrowing its layout, palette, type or copy.
@@ -22,8 +23,8 @@ make each section earn its place - without borrowing its layout, palette, type o
    Per configuration, Limited, Planned, Not available.
 3. **Honesty is a design element.** Boundaries and "not claimed" rows are styled with the
    same care as capabilities.
-4. **One system.** Brass is the brand accent, mint is a state signal, red is reserved for
-   gated or not-available states.
+4. **One system.** Cobalt is the brand accent, deep green is a state signal, oxide red is
+   reserved for gated or not-available states.
 5. **Arabic is not a translation layer.** Layout uses logical properties; the Arabic copy is
    written for the product, not transliterated from English.
 
@@ -33,27 +34,33 @@ Defined on `.mz` in `src/web/landing.js`.
 
 | Token | Value | Use |
 |---|---|---|
-| `--bg` | `#080b0a` | Page |
-| `--surface` | `#0f1412` | Cards, tables |
-| `--surface-2` | `#141b17` | Raised panels, hover |
-| `--line` | `#23302a` | Default border |
-| `--line-strong` | `#34443b` | Emphasis border |
-| `--ink` | `#f1f4ef` | Primary text |
-| `--muted` | `#a0aea6` | Body text |
-| `--faint` | `#6f7d75` | Notes, labels |
-| `--brass` | `#d9a14b` | Brand accent, primary action |
-| `--mint` | `#8ad8b8` | Live/verified signal |
-| `--danger` | `#e08a7c` | Gated/not-available |
+| `--bg` | `#f3f0e7` | Warm paper page |
+| `--surface` | `#faf8f2` | Cards, tables |
+| `--surface-2` | `#ece8dc` | Raised panels, hover |
+| `--line` | `#d9d3c4` | Default border |
+| `--line-strong` | `#b8b09c` | Emphasis border |
+| `--ink` | `#141719` | Primary text |
+| `--muted` | `#4e554f` | Body text |
+| `--faint` | `#626961` | Notes, labels |
+| `--accent` | `#1f3bd8` | Cobalt brand accent, primary action |
+| `--signal` | `#0f7a5c` | Live/verified signal |
+| `--danger` | `#a33b2f` | Gated/not-available |
+| `--code-bg` | `#111514` | Code and receipt panels |
+| `--code-key` / `--code-str` | `#9db8ff` / `#8fd8b9` | Code syntax on ink |
 | `--r-sm/md/lg` | `4px / 8px / 14px` | Corners |
 
-Type: the platform sans stack, with a mono stack for paths, labels and code. English
-display type uses tight tracking; Arabic resets tracking to zero and opens line-height.
-Spacing: a 4px base, section rhythm of 92px desktop / 68px mobile, 1180px content width.
+The footer re-declares the ink tokens locally (`#111514` ground, light text, periwinkle
+accent) so it can be the single dark band without changing the rest of the page.
+
+Type: English display headings use an editorial serif stack (Iowan Old Style, Palatino,
+Georgia); Arabic keeps the platform sans with zero tracking and open line-height. Paths,
+labels and code use a mono stack. Spacing: a 4px base, section rhythm of 92px desktop /
+68px mobile, 1180px content width.
 
 ## Components
 
 - `mz-nav` - sticky, blurred bar; mobile disclosure with `aria-expanded`.
-- `mz-btn` - primary (brass), ghost (outline), small.
+- `mz-btn` - primary (cobalt), ghost (outline), small.
 - `mz-badge` - availability state; one vocabulary across cards and tables.
 - `mz-section-head` - numbered index, title and lead; the number is the section's anchor id.
 - `mz-workbench` - illustrative request path with request chips, trace and a disclosure
@@ -66,7 +73,7 @@ Spacing: a 4px base, section rhythm of 92px desktop / 68px mobile, 1180px conten
 - `mz-endpoints` - method, path and plain-language purpose.
 - `mz-trust` - three commitments plus a claim/state table.
 - `mz-final` - single conversion block.
-- `mz-footer` - product, developer, company and contact links.
+- `mz-footer` - the dark closing band with product, developer, company and contact links.
 
 ## Content rules
 
