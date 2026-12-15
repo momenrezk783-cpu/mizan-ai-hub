@@ -138,7 +138,10 @@ footer .wrap { display: flex; gap: 16px; flex-wrap: wrap; }
 `.trim();
 }
 
-export function layout({ title, description, body, script = "", baseUrl = "", language = "en", commercial = false }) {
+export function layout({
+  title, description, body, script = "", baseUrl = "", language = "en", commercial = false,
+  header = true, footer = true, extraStyles = "", head = "",
+}) {
   const suffix = language === "ar" ? "?lang=ar" : "";
   const ar = language === "ar";
   return `<!doctype html>
@@ -151,10 +154,13 @@ export function layout({ title, description, body, script = "", baseUrl = "", la
 <meta property="og:title" content="${esc(title)}">
 <meta property="og:description" content="${esc(description)}">
 <meta property="og:type" content="website">
-<style>${styles()}</style>
+<meta property="og:locale" content="${ar ? "ar_EG" : "en_EG"}">
+<meta name="theme-color" content="#080b0a">
+<style>${styles()}${extraStyles}</style>
+${head}
 </head>
 <body>
-<header class="top"><div class="wrap">
+${header ? `<header class="top"><div class="wrap">
   <a class="brand" href="/">Mizan <span>AI Hub</span></a>
   <nav>
     <a href="/${suffix}#pricing">${ar ? "الأسعار" : "Pricing"}</a>
@@ -165,9 +171,9 @@ export function layout({ title, description, body, script = "", baseUrl = "", la
     <a href="/docs${suffix}">${ar ? "التوثيق" : "Docs"}</a>
     <a href="${commercial ? "/account" : "/console"}${suffix}">${ar ? "الحساب" : "Console"}</a>
   </nav>
-</div></header>
+</div></header>` : ""}
 ${body}
-<footer><div class="wrap">
+${footer ? `<footer><div class="wrap">
   <span>Mizan AI Hub</span>
   <span class="muted">·</span>
   <a href="/docs">Documentation</a>
@@ -177,7 +183,7 @@ ${body}
   <a href="/terms${ar ? "" : "?lang=en"}">${ar ? "الشروط" : "Terms"}</a>
   <a href="${commercial ? "/v1/status" : "/health"}">${ar ? "حالة الخدمة" : "Status"}</a>
   <span class="muted" style="margin-left:auto">${esc(baseUrl)}</span>
-</div></footer>
+</div></footer>` : ""}
 ${script ? `<script>${script}</script>` : ""}
 </body>
 </html>`;

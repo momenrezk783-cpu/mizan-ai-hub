@@ -26,6 +26,7 @@ import { landingPage, docsPage, consolePage, visibilityPage } from "./web/pages.
 import { websiteIntelligencePage } from "./web/website-intelligence.js";
 import { sovereigntyPage } from "./web/sovereignty.js";
 import { legalPage } from "./legal/pages.js";
+import { landingPage as productLandingPage } from "./web/landing.js";
 import { authenticate, requireAdmin } from "./lib/auth.js";
 import { runFreeSync } from "./commercial/discovery/run.js";
 import { issueKey, maskKey } from "./lib/keys.js";
@@ -573,11 +574,11 @@ async function dispatch(request, env, execCtx, url, requestId) {
     if (request.method === "GET" && segments.join("/") === "auth/google/callback") return googleCallback({ request, env, url });
     if (request.method === "GET" && segments.join("/") === "marketplace") return html(marketplacePage({baseUrl:url.origin,ar:url.searchParams.get("lang")==="ar"}));
     if (request.method === "GET" && segments.join("/") === "admin/commercial") return html(operatorPage());
-    if (request.method === "GET" && (
-      (segments.length === 0 && wantsHtml(request)) ||
-      (segments.length === 1 && ["account", "docs", "console"].includes(segments[0]))
-    )) {
-      const page = segments[0] === "docs" ? "docs" : segments.length ? "account" : "home";
+    if (request.method === "GET" && segments.length === 0 && wantsHtml(request)) {
+      return html(productLandingPage({ ar: url.searchParams.get("lang") === "ar", baseUrl: url.origin }));
+    }
+    if (request.method === "GET" && segments.length === 1 && ["account", "docs", "console"].includes(segments[0])) {
+      const page = segments[0] === "docs" ? "docs" : "account";
       return html(commercialPage({ page, baseUrl: url.origin, ar: url.searchParams.get("lang") === "ar" }));
     }
     const response = await dispatchCommercial({ request, env, execCtx, url, requestId }, {
