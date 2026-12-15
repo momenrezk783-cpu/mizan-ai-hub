@@ -38,8 +38,16 @@ function money(cents) {
 function styles() {
   return `
 :root {
-  --bg: #0b0d10; --panel: #14181d; --line: #242b33; --ink: #e8edf2; --dim: #93a1b0;
-  --accent: #4da3ff; --good: #35c48a; --warn: #e8b24d;
+  /* One warm palette shared by every page, matching the product landing page. */
+  --bg: #080b0a; --surface: #0f1412; --surface-2: #141b17; --surface-3: #19221d;
+  --panel: var(--surface); --line: #23302a; --line-strong: #34443b;
+  --ink: #f1f4ef; --dim: #a0aea6; --muted: #a0aea6; --faint: #6f7d75;
+  --accent: #d9a14b; --brass: #d9a14b; --brass-soft: rgba(217,161,75,.12);
+  --good: #8ad8b8; --mint: #8ad8b8; --mint-soft: rgba(138,216,184,.1);
+  --warn: #d9a14b; --danger: #e08a7c;
+  --r-sm: 4px; --r-md: 8px; --r-lg: 14px;
+  --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+  --shadow: 0 24px 70px rgba(0,0,0,.45);
 }
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
@@ -53,7 +61,7 @@ a:hover { text-decoration: underline; }
 .wrap { max-width: 960px; margin: 0 auto; padding: 0 20px; }
 header.top {
   border-bottom: 1px solid var(--line); position: sticky; top: 0;
-  background: rgba(11,13,16,.85); backdrop-filter: blur(8px); z-index: 10;
+  background: rgba(8,11,10,.85); backdrop-filter: blur(8px); z-index: 10;
 }
 header.top .wrap { display: flex; align-items: center; gap: 20px; height: 60px; }
 .brand { font-weight: 650; letter-spacing: -.01em; }
@@ -72,42 +80,42 @@ p { margin: 0 0 14px; color: var(--dim); }
   font-size: 15px; border: 1px solid var(--line); background: var(--panel); color: var(--ink);
   cursor: pointer; font-family: inherit;
 }
-.btn.primary { background: var(--accent); border-color: var(--accent); color: #05131f; }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: #171006; }
 .btn:hover { text-decoration: none; filter: brightness(1.08); }
-.btn.danger { border-color: #7a2c33; color: #ff9aa2; background: transparent; }
+.btn.danger { border-color: var(--danger); color: var(--danger); background: transparent; }
 .grid { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); }
 .card { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 20px; }
 .card p { margin: 0; font-size: 14px; }
 section { padding: 44px 0; border-top: 1px solid var(--line); }
 pre {
-  background: #0f1216; border: 1px solid var(--line); border-radius: 10px; padding: 16px;
+  background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 16px;
   overflow-x: auto; font-size: 13px; line-height: 1.55;
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
 }
 code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: .92em; }
-p code, li code { background: #1b2027; padding: 1px 5px; border-radius: 4px; }
+p code, li code { background: var(--surface-2); padding: 1px 5px; border-radius: 4px; }
 table { width: 100%; border-collapse: collapse; font-size: 14px; }
 th, td { text-align: left; padding: 12px 10px; border-bottom: 1px solid var(--line); }
 th { color: var(--dim); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: .06em; }
 td.num { text-align: right; font-variant-numeric: tabular-nums; }
 tr.hl td { background: rgba(77,163,255,.07); }
 .pill { font-size: 11px; padding: 2px 8px; border-radius: 99px; border: 1px solid var(--line); color: var(--dim); }
-.pill.soon { color: #e8b24d; border-color: #4a3c1e; }
-.pill.live { color: var(--good); border-color: #1e4a38; }
+.pill.soon { color: var(--brass); border-color: rgba(217,161,75,.35); }
+.pill.live { color: var(--good); border-color: rgba(138,216,184,.35); }
 label { display: block; font-size: 13px; color: var(--dim); margin: 0 0 6px; }
 input[type=text], input[type=email], input[type=password], select, textarea {
   width: 100%; padding: 10px 12px; border-radius: 8px; border: 1px solid var(--line);
-  background: #0f1216; color: var(--ink); font: inherit; font-size: 15px;
+  background: var(--surface); color: var(--ink); font: inherit; font-size: 15px;
 }
 textarea { min-height: 100px; resize: vertical; }
 form.stack { display: grid; gap: 14px; max-width: 420px; }
 .note { font-size: 13px; color: var(--dim); }
-.err { color: #ff9aa2; font-size: 14px; min-height: 20px; }
+.err { color: var(--danger); font-size: 14px; min-height: 20px; }
 .keybox {
-  background: #0f1216; border: 1px solid #2a5a3f; border-radius: 10px; padding: 14px;
-  font-family: ui-monospace, monospace; font-size: 13px; word-break: break-all; color: #9ff0c4;
+  background: #0f1216; border: 1px solid var(--line-strong); border-radius: 10px; padding: 14px;
+  font-family: ui-monospace, monospace; font-size: 13px; word-break: break-all; color: var(--mint);
 }
-.bar { height: 8px; background: #0f1216; border-radius: 99px; overflow: hidden; border: 1px solid var(--line); }
+.bar { height: 8px; background: var(--surface); border-radius: 99px; overflow: hidden; border: 1px solid var(--line); }
 .bar > i { display: block; height: 100%; background: var(--accent); }
 footer { padding: 40px 0; color: var(--dim); font-size: 13px; border-top: 1px solid var(--line); }
 footer .wrap { display: flex; gap: 16px; flex-wrap: wrap; }
@@ -179,8 +187,8 @@ ${footer ? `<footer><div class="wrap">
   <a href="/docs">Documentation</a>
   <a href="/sovereignty">Sovereignty</a>
   <a href="/v1/pricing">API catalog</a>
-  <a href="/privacy${ar ? "" : "?lang=en"}">${ar ? "الخصوصية" : "Privacy"}</a>
-  <a href="/terms${ar ? "" : "?lang=en"}">${ar ? "الشروط" : "Terms"}</a>
+  <a href="/privacy${ar ? "?lang=ar" : ""}">${ar ? "الخصوصية" : "Privacy"}</a>
+  <a href="/terms${ar ? "?lang=ar" : ""}">${ar ? "الشروط" : "Terms"}</a>
   <a href="${commercial ? "/v1/status" : "/health"}">${ar ? "حالة الخدمة" : "Status"}</a>
   <span class="muted" style="margin-left:auto">${esc(baseUrl)}</span>
 </div></footer>` : ""}

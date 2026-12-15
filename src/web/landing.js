@@ -17,9 +17,9 @@ function withLang(path, ar, bilingual = true) {
   return path + (path.includes("?") ? "&" : "?") + "lang=ar";
 }
 
-/** Legal documents are Arabic-first, so English is the variant that needs a query. */
+/** Legal documents are English-first, so Arabic is the variant that needs a query. */
 function legalHref(path, ar) {
-  return ar ? path : path + "?lang=en";
+  return ar ? path + "?lang=ar" : path;
 }
 
 const ACCOUNT = "/account";
@@ -737,15 +737,8 @@ function footer(ar) {
 
 function landingStyles() {
   return `
-body { background: #080b0a; }
+/* Palette tokens come from the shared :root in pages.js so every page matches. */
 .mz {
-  --bg: #080b0a; --surface: #0f1412; --surface-2: #141b17; --surface-3: #19221d;
-  --line: #23302a; --line-strong: #34443b; --ink: #f1f4ef; --muted: #a0aea6;
-  --faint: #6f7d75; --brass: #d9a14b; --brass-soft: rgba(217,161,75,.12);
-  --mint: #8ad8b8; --mint-soft: rgba(138,216,184,.1); --danger: #e08a7c;
-  --r-sm: 4px; --r-md: 8px; --r-lg: 14px;
-  --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
-  --shadow: 0 24px 70px rgba(0,0,0,.45);
   background: var(--bg); color: var(--ink); min-height: 100vh;
   font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans Arabic", Tahoma, sans-serif;
   overflow-x: hidden;

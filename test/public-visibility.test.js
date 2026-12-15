@@ -31,7 +31,11 @@ test("sitemap hosts public bilingual canonicals and llms.txt omits unsupported e
   assert.match(xml, /hreflang="ar" href="https:\/\/ai\.mizanconsult\.com\/docs\?lang=ar"/);
   assert.doesNotMatch(xml, /test-origin|\/account|\/admin|\/console/);
   const legacy = await (await get("/sitemap.xml", {bindings: {}})).text();
-  assert.doesNotMatch(legacy, /\?lang=ar|marketplace/);
+  // Managed-only pages stay out of the legacy sitemap; the legal documents are bilingual in
+  // every deployment, so their Arabic alternate is expected.
+  assert.doesNotMatch(legacy, /marketplace/);
+  assert.match(legacy, /<loc>https:\/\/ai\.mizanconsult\.com\/privacy<\/loc>/);
+  assert.match(legacy, /<loc>https:\/\/ai\.mizanconsult\.com\/privacy\?lang=ar<\/loc>/);
   const llms = await get("/llms.txt");
   assert.match(llms.headers.get("content-type"), /^text\/plain/);
   assert.match(llms.headers.get("content-signal"), /ai-train=no/);

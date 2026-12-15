@@ -37,15 +37,15 @@ function block(entry, lang) {
   }
 }
 
-export function legalPage({ document, language = "ar", baseUrl = "" }) {
+export function legalPage({ document, language = "en", baseUrl = "" }) {
   const doc = LEGAL_DOCUMENTS[document];
   if (!doc) throw new Error(`Unknown legal document: ${document}`);
   const ar = language === "ar";
   const lang = ar ? "ar" : "en";
   const other = ar ? "en" : "ar";
   const otherDoc = doc.id === "privacy" ? LEGAL_DOCUMENTS.terms : LEGAL_DOCUMENTS.privacy;
-  const suffix = ar ? "" : "?lang=en";
-  const switchHref = ar ? doc.path + "?lang=en" : doc.path;
+  const suffix = ar ? "?lang=ar" : "";
+  const switchHref = ar ? doc.path : doc.path + "?lang=ar";
   const switchLabel = ar ? "English" : "العربية";
   const contact = `<a href="mailto:info@mizanconsult.com">info@mizanconsult.com</a>`;
 
@@ -74,7 +74,7 @@ export function legalPage({ document, language = "ar", baseUrl = "" }) {
       : `The central document for all Mizan products. Privacy questions: ${contact}.`}</p>
     <p class="note">${ar
       ? `النسخة ${LEGAL_VERSION} · <a href="/privacy">سياسة الخصوصية</a> · <a href="/terms">شروط الاستخدام</a> · <a href="/sovereignty">السيادة والخصوصية</a> · <a href="/docs">التوثيق</a>`
-      : `Version ${LEGAL_VERSION} · <a href="/privacy?lang=en">Privacy Policy</a> · <a href="/terms?lang=en">Terms of Use</a> · <a href="/sovereignty">Sovereignty</a> · <a href="/docs">Documentation</a>`}</p>
+      : `Version ${LEGAL_VERSION} · <a href="/privacy">Privacy Policy</a> · <a href="/terms">Terms of Use</a> · <a href="/sovereignty">Sovereignty</a> · <a href="/docs">Documentation</a>`}</p>
   </footer>
 </main>`;
 

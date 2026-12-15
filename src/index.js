@@ -124,11 +124,10 @@ function handleSovereignty({ url }) {
 }
 
 /**
- * The two central legal documents. Arabic is the default because these documents are
- * published for an Egyptian audience; English is served with ?lang=en.
+ * The two central legal documents. English is the default; Arabic is served with ?lang=ar.
  */
 function handleLegal({ url, document }) {
-  const language = url.searchParams.get("lang") === "en" ? "en" : "ar";
+  const language = url.searchParams.get("lang") === "ar" ? "ar" : "en";
   return html(legalPage({ document, language, baseUrl: url.origin }),
     { cache: "public, max-age=300" });
 }
