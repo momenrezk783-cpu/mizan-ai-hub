@@ -139,6 +139,7 @@ export async function verifyIdToken(idToken, { clientId, expectedNonce, fetcher 
   if (!valid) throw invalid("signature");
 
   return Object.freeze({
+    provider: "google",
     subject: payload.sub,
     email: String(payload.email).toLowerCase(),
     emailVerified: true,
