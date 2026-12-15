@@ -24,6 +24,8 @@ const modules = [
   "../src/sovereignty/support-access.js",
   "../src/sovereignty/deployment.js",
   "../src/sovereignty/retention.js",
+  "../src/legal/content.js",
+  "../src/legal/pages.js",
   "../src/index.js",
 ];
 

@@ -48,9 +48,17 @@ Rules enforced in code:
 | Operational metadata | Request ids, usage counters, latency, sanitized error codes | Yes | Yes |
 | Glass Box metadata | Actor, tool, scope, status, timestamps, evidence hash | Yes, allowlist only | Grant-scoped |
 | Support grants | Scope, operator reference, reason, expiry | Yes | Yes |
+| Support tickets | Subject and message sent through `/v1/account/support` | Yes (`commercial_jobs` payload) | Yes (admin) |
+| Leads and early-access requests | Name, email, company, website, interest, message | Yes (`leads`) | Yes (admin) |
+| Website Intelligence | Target URL, findings, artifacts, evidence | Yes (`website_scans` and children) | Tenant-scoped |
+| Rate-limit keys | Raw IP on some routes; hashed email or IP on others | Yes (`rate_windows`) | No |
+| Free-model usage counters | Tenant id and account email as `user_id` | Yes (`free_usage`) | No |
 
 There is no column in the sovereignty tables for content, prompts, arguments, results,
-tokens or credentials. Adding one would be a schema change visible in review.
+tokens or credentials. Adding one would be a schema change visible in review. The rows
+above are separate submissions and counters, not inference payloads: support ticket text,
+lead details and scan results are stored even though prompts, messages and tool payloads
+are not.
 
 ## 3. Operator-blind privacy
 
@@ -67,7 +75,9 @@ tokens or credentials. Adding one would be a schema change visible in review.
    reads prompts, messages, files, tool arguments or tool results.
 4. **Sanitized errors.** `sanitizeError()` returns only a validated error code and HTTP
    status. Provider bodies, stack traces and messages are not surfaced.
-5. **No server-side content logging.** The Worker does not log request or response content.
+5. **No server-side content logging.** The Worker does not log inference request or response
+   content. Support ticket text, lead details and Website Intelligence results are stored
+   because the customer submitted them for a purpose; they are listed in section 2.
 6. **Scoped support access.** Content scopes are rejected by name and by pattern. Grants
    expire within 72 hours, are limited per tenant, are revocable, and every use is recorded.
 7. **Retention.** Metadata expires on a schedule; content has nothing to expire.
@@ -167,10 +177,13 @@ What customers must understand before choosing:
 | Tool receipts (metadata) | 180 days |
 | Support grants | Deleted 30 days after expiry; revocation immediate |
 | Sessions, login challenges, rate windows | Until expiry plus reconciliation |
+| Support tickets, leads, website scans, central auth states/codes/events | No automatic purge implemented; retained until manual deletion (open item) |
+| Account, billing and accounting records | Not defined (open item) |
 
 `purgeExpired()` runs during scheduled reconciliation. Infrastructure backups and provider
 logs follow Cloudflare's and the integration provider's retention, disclosed rather than
-hidden.
+hidden. The public Privacy Policy at `/privacy` states these gaps and marks the retention
+periods that still need an owner or legal decision.
 
 ## 8. Integration provider neutrality
 

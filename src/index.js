@@ -25,6 +25,7 @@ import {
 import { landingPage, docsPage, consolePage, visibilityPage } from "./web/pages.js";
 import { websiteIntelligencePage } from "./web/website-intelligence.js";
 import { sovereigntyPage } from "./web/sovereignty.js";
+import { legalPage } from "./legal/pages.js";
 import { authenticate, requireAdmin } from "./lib/auth.js";
 import { runFreeSync } from "./commercial/discovery/run.js";
 import { issueKey, maskKey } from "./lib/keys.js";
@@ -88,6 +89,8 @@ function handleIndex({ request, url, env }) {
       visibility: `${base}/visibility`,
       website_intelligence: `${base}/website-intelligence`,
       sovereignty: `${base}/sovereignty`,
+      privacy: `${base}/privacy`,
+      terms: `${base}/terms`,
       docs: `${base}/docs`,
       console: `${base}/console`,
     },
@@ -116,6 +119,16 @@ function handleWebsiteIntelligence({ url }) {
 
 function handleSovereignty({ url }) {
   return html(sovereigntyPage({ baseUrl: url.origin, ar: url.searchParams.get("lang") === "ar" }),
+    { cache: "public, max-age=300" });
+}
+
+/**
+ * The two central legal documents. Arabic is the default because these documents are
+ * published for an Egyptian audience; English is served with ?lang=en.
+ */
+function handleLegal({ url, document }) {
+  const language = url.searchParams.get("lang") === "en" ? "en" : "ar";
+  return html(legalPage({ document, language, baseUrl: url.origin }),
     { cache: "public, max-age=300" });
 }
 
@@ -452,6 +465,8 @@ const ROUTES = [
   { method: "GET", pattern: ["visibility"], handler: handleVisibility },
   { method: "GET", pattern: ["website-intelligence"], handler: handleWebsiteIntelligence },
   { method: "GET", pattern: ["sovereignty"], handler: handleSovereignty },
+  { method: "GET", pattern: ["privacy"], handler: (ctx) => handleLegal({ ...ctx, document: "privacy" }) },
+  { method: "GET", pattern: ["terms"], handler: (ctx) => handleLegal({ ...ctx, document: "terms" }) },
   { method: "GET", pattern: ["v1", "services"], handler: handleServices },
   { method: "GET", pattern: ["v1", "services", ":id"], handler: handleService },
   { method: "GET", pattern: ["v1", "pricing"], handler: handlePricing },

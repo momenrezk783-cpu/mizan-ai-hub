@@ -112,6 +112,23 @@ form.stack { display: grid; gap: 14px; max-width: 420px; }
 footer { padding: 40px 0; color: var(--dim); font-size: 13px; border-top: 1px solid var(--line); }
 footer .wrap { display: flex; gap: 16px; flex-wrap: wrap; }
 .muted { color: var(--dim); }
+.legal { max-width: 880px; padding-top: 32px; padding-bottom: 40px; }
+.legal-head { padding: 20px 0 6px; }
+.legal h1 { font-size: clamp(28px, 4vw, 38px); }
+.legal h2 { margin: 0 0 12px; }
+.legal h3 { margin: 18px 0 8px; color: var(--ink); }
+.legal section { padding: 22px 0; }
+.legal ul, .legal ol { color: var(--dim); padding-inline-start: 22px; }
+.legal li { margin: 0 0 8px; }
+.legal .toc { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 16px 20px; margin: 18px 0 8px; }
+.legal .toc ol { columns: 2; column-gap: 28px; margin: 8px 0 0; }
+.legal .owner { border-inline-start: 3px solid var(--warn); background: rgba(232,178,77,.08); padding: 10px 14px; border-radius: 6px; color: var(--ink); }
+.legal .owner strong { color: var(--warn); }
+.legal .table-scroll { overflow-x: auto; margin: 12px 0; }
+.legal table { min-width: 520px; }
+.legal .note { font-size: 13px; }
+.legal-foot { border-top: 1px solid var(--line); padding-top: 20px; margin-top: 10px; }
+@media (max-width: 640px) { .legal .toc ol { columns: 1; } }
 @media (max-width: 640px) {
   .hero { padding: 48px 0 36px; }
   header.top nav { gap: 12px; font-size: 13px; }
@@ -156,6 +173,8 @@ ${body}
   <a href="/docs">Documentation</a>
   <a href="/sovereignty">Sovereignty</a>
   <a href="/v1/pricing">API catalog</a>
+  <a href="/privacy${ar ? "" : "?lang=en"}">${ar ? "الخصوصية" : "Privacy"}</a>
+  <a href="/terms${ar ? "" : "?lang=en"}">${ar ? "الشروط" : "Terms"}</a>
   <a href="${commercial ? "/v1/status" : "/health"}">${ar ? "حالة الخدمة" : "Status"}</a>
   <span class="muted" style="margin-left:auto">${esc(baseUrl)}</span>
 </div></footer>

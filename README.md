@@ -40,6 +40,14 @@ The checked-in Worker configuration runs in early-access mode. Follow the [comme
 | GET/POST | `/v1/account/website-intelligence` | List or run a Website Intelligence scan (verified session) |
 | GET | `/v1/account/website-intelligence/:id` | One scan with findings, artifacts and Glass Box evidence |
 
+## Legal documents
+
+The canonical Privacy Policy (`/privacy`) and Terms of Use (`/terms`) for Mizan Voice,
+Mizan AI Hub and Mizan OS are served by this Worker, in Arabic by default and in English
+with `?lang=en`. Their source is `src/legal/content.js`: facts come from the reviewed code,
+and unresolved owner or legal decisions are marked in the text instead of being filled with
+invented values. Other Mizan product sites link here rather than keeping their own copies.
+
 [Website Intelligence](docs/website-intelligence.md) scans a public website over HTTP for
 AI-agent readiness and generates validated artifacts. Browser verification is currently
 unavailable and is reported as such.

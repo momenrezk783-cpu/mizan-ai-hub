@@ -3,7 +3,10 @@ const CANONICAL_ORIGIN = "https://ai.mizanconsult.com";
 const CONTENT_SIGNALS = "search=yes, ai-input=yes, ai-train=no";
 const TRAINING_AGENTS = ["GPTBot", "ClaudeBot", "Google-Extended"];
 
-const corePages = ["/", "/docs", "/visibility", "/website-intelligence", "/sovereignty"];
+const corePages = ["/", "/docs", "/visibility", "/website-intelligence", "/sovereignty", "/privacy", "/terms"];
+// Legal documents are published Arabic-first for an Egyptian audience; every other
+// bilingual page is English-first.
+const ARABIC_DEFAULT = new Set(["/privacy", "/terms"]);
 const publicGetOnly = [
   "/robots.txt", "/sitemap.xml", "/llms.txt", "/v1/services", "/v1/pricing",
   // Crawl policy reserves these standard public documentation paths for the API Discovery workstream.
@@ -17,6 +20,8 @@ const pageTitles = {
   "/website-intelligence": ["Website Intelligence from Mizan Consult", "ذكاء المواقع من ميزان كونسلت"],
   "/sovereignty": ["Mizan AI Hub sovereignty and privacy", "سيادة وخصوصية ميزان AI Hub"],
   "/marketplace": ["Mizan Marketplace", "سوق ميزان"],
+  "/privacy": ["Mizan Privacy Policy", "سياسة الخصوصية لميزان"],
+  "/terms": ["Mizan Terms of Use", "شروط استخدام ميزان"],
 };
 
 function pages(managed) {
@@ -24,17 +29,32 @@ function pages(managed) {
 }
 
 function bilingual(path, managed) {
+  if (ARABIC_DEFAULT.has(path)) return true;
   return managed && ["/", "/docs", "/marketplace", "/sovereignty"].includes(path);
 }
 
-function canonical(path, arabic = false) {
-  return CANONICAL_ORIGIN + path + (arabic ? "?lang=ar" : "");
+function defaultLanguage(path) {
+  return ARABIC_DEFAULT.has(path) ? "ar" : "en";
+}
+
+/** The language actually served for this URL, using each page's default. */
+function pageLanguage(path, url, managed) {
+  if (!bilingual(path, managed)) return "en";
+  const requested = url.searchParams.get("lang");
+  return requested && requested !== defaultLanguage(path) && ["ar", "en"].includes(requested)
+    ? requested
+    : defaultLanguage(path);
+}
+
+function canonical(path, language = "en") {
+  return CANONICAL_ORIGIN + path + (language === defaultLanguage(path) ? "" : `?lang=${language}`);
 }
 
 function references(path, managed) {
-  const refs = [{ lang: "en", href: canonical(path) }];
-  if (bilingual(path, managed)) refs.push({ lang: "ar", href: canonical(path, true) });
-  return refs;
+  const languages = bilingual(path, managed)
+    ? [defaultLanguage(path), defaultLanguage(path) === "ar" ? "en" : "ar"]
+    : ["en"];
+  return languages.map((lang) => ({ lang, href: canonical(path, lang) }));
 }
 
 function wantsMarkdown(accept) {
@@ -103,7 +123,7 @@ function operationalNotes(arabic, managed) {
 
 function markdown(path, arabic, managed) {
   const title = pageTitles[path][arabic ? 1 : 0];
-  const docs = `[${arabic ? "توثيق المطورين" : "Developer documentation"}](${canonical("/docs", arabic)})`;
+  const docs = `[${arabic ? "توثيق المطورين" : "Developer documentation"}](${canonical("/docs", arabic ? "ar" : "en")})`;
   let body;
   if (path === "/visibility") {
     body = ["Mizan Consult offers an AI-readiness audit for public websites. The audit evaluates what an assistant can discover and read.",
@@ -111,6 +131,16 @@ function markdown(path, arabic, managed) {
   } else if (path === "/marketplace") {
     body = arabic ? ["سوق ميزان بيعرض مهارات وتكاملات. العرض مش تصريح بالاستخدام، وأي تشغيل يعتمد على الإعداد والصلاحيات وحالة التكامل."]
       : ["The Mizan Marketplace describes skills and integrations. Listing is not authorization, and execution depends on configuration, permissions and integration status."];
+  } else if (path === "/privacy" || path === "/terms") {
+    body = arabic
+      ? ["هذه الوثيقة المركزية لكل منتجات ميزان: Mizan Voice وMizan AI Hub وMizan OS.",
+        `اقرأ النسخة الكاملة بالعربية: ${canonical(path, "ar")}`,
+        `English version: ${canonical(path, "en")}`,
+        "تغطي الوثيقة البيانات والاحتفاظ والحذف والحقوق ومزودي الخدمة والنقل الدولي، وتعلن البنود غير المحسومة بدلًا من اختراعها."]
+      : ["The central document for all Mizan products: Mizan Voice, Mizan AI Hub and Mizan OS.",
+        `Read the full English document: ${canonical(path, "en")}`,
+        `النسخة العربية: ${canonical(path, "ar")}`,
+        "It covers data, retention, deletion, rights, service providers and international transfers, and marks unresolved items instead of inventing them."];
   } else if (path === "/docs") {
     const smokePath = managed ? "/v1/models" : "/v1/usage";
     body = [
@@ -141,12 +171,14 @@ function llms(managed) {
     "# Mizan Consult", "", "> AI products for businesses in Egypt. The API Gate is in early access.", "",
     ...overview(false), "", ...operationalNotes(false, managed), "", "## Public resources", "",
     `- [Developer documentation (English)](${canonical("/docs")})`,
-    ...(managed ? [`- [توثيق المطورين (العربية)](${canonical("/docs", true)})`] : []),
+    ...(managed ? [`- [توثيق المطورين (العربية)](${canonical("/docs", "ar")})`] : []),
     ...(managed ? [`- [Model catalog](${canonical("/v1/catalog")}): discovery, not entitlement.`] : []),
     `- [Service catalog](${canonical("/v1/services")})`,
     `- [Pricing](${canonical("/v1/pricing")})`,
     `- [AI visibility audit](${canonical("/visibility")})`,
     ...(managed ? [`- [Marketplace](${canonical("/marketplace")}): listing is not proof of execution.`] : []),
+    `- [Privacy Policy (Arabic)](${canonical("/privacy", "ar")}) · [English](${canonical("/privacy", "en")})`,
+    `- [Terms of Use (Arabic)](${canonical("/terms", "ar")}) · [English](${canonical("/terms", "en")})`,
     "",
   ].join("\n");
 }
@@ -166,8 +198,8 @@ export function publicVisibilityResponse(request, url, { managed }) {
   if (path === "/llms.txt") return publicText(request, llms(managed), "text/plain", "public, max-age=300");
   if (!pages(managed).includes(path) || request.headers.has("authorization") ||
       request.headers.has("cookie") || !wantsMarkdown(request.headers.get("accept"))) return null;
-  const arabic = bilingual(path, managed) && url.searchParams.get("lang") === "ar";
-  return publicText(request, markdown(path, arabic, managed), "text/markdown", "private, no-store");
+  const language = pageLanguage(path, url, managed);
+  return publicText(request, markdown(path, language === "ar", managed), "text/markdown", "private, no-store");
 }
 
 export function applyPublicVisibilityHeaders(request, url, response, headers, { managed }) {
@@ -183,12 +215,12 @@ export function applyPublicVisibilityHeaders(request, url, response, headers, { 
   if (request.headers.has("authorization") || request.headers.has("cookie")) return;
   headers.set("Content-Signal", CONTENT_SIGNALS);
   if (!/^(text\/html|text\/markdown)(?:;|$)/i.test(headers.get("Content-Type") ?? "")) return;
-  const arabic = bilingual(path, managed) && url.searchParams.get("lang") === "ar";
-  headers.set("Content-Language", arabic ? "ar" : "en");
-  headers.append("Link", `<${canonical(path, arabic)}>; rel="canonical"`);
+  const language = pageLanguage(path, url, managed);
+  headers.set("Content-Language", language);
+  headers.append("Link", `<${canonical(path, language)}>; rel="canonical"`);
   if (bilingual(path, managed)) {
     for (const { lang, href } of references(path, managed))
       headers.append("Link", `<${href}>; rel="alternate"; hreflang="${lang}"`);
-    headers.append("Link", `<${canonical(path)}>; rel="alternate"; hreflang="x-default"`);
+    headers.append("Link", `<${canonical(path, defaultLanguage(path))}>; rel="alternate"; hreflang="x-default"`);
   }
 }
