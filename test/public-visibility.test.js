@@ -55,6 +55,9 @@ test("GET /docs is bilingual HTML or Markdown, with canonical metadata and cache
   assert.match(res.headers.get("vary"), /\baccept\b/i);
   assert.match(res.headers.get("cache-control"), /no-store/);
   assert.match(res.headers.get("link"), /<https:\/\/ai\.mizanconsult\.com\/docs\?lang=ar>; rel="canonical"/);
+  assert.match(res.headers.get("link"), /<https:\/\/ai\.mizanconsult\.com\/\.well-known\/api-catalog>; rel="api-catalog"/);
+  assert.match(res.headers.get("link"), /<https:\/\/ai\.mizanconsult\.com\/openapi\.json>; rel="service-desc"/);
+  assert.match(res.headers.get("link"), /<https:\/\/ai\.mizanconsult\.com\/auth\.md>; rel="describedby"/);
   assert.doesNotMatch(res.headers.get("link"), /utm_source|test-origin/);
   assert.match(await res.text(), /توثيق المطورين/);
 
