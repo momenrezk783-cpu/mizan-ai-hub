@@ -218,6 +218,9 @@ export function applyPublicVisibilityHeaders(request, url, response, headers, { 
   const language = pageLanguage(path, url, managed);
   headers.set("Content-Language", language);
   headers.append("Link", `<${canonical(path, language)}>; rel="canonical"`);
+  headers.append("Link", `<${CANONICAL_ORIGIN}/.well-known/api-catalog>; rel="api-catalog"`);
+  headers.append("Link", `<${CANONICAL_ORIGIN}/openapi.json>; rel="service-desc"; type="application/json"`);
+  headers.append("Link", `<${CANONICAL_ORIGIN}/auth.md>; rel="describedby"; type="text/markdown"`);
   if (bilingual(path, managed)) {
     for (const { lang, href } of references(path, managed))
       headers.append("Link", `<${href}>; rel="alternate"; hreflang="${lang}"`);
