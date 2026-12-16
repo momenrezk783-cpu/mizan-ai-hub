@@ -28,6 +28,7 @@ const modules = [
   "../src/sovereignty/retention.js",
   "../src/legal/content.js",
   "../src/legal/pages.js",
+  "../src/web/landing.js",
   "../src/index.js",
 ];
 

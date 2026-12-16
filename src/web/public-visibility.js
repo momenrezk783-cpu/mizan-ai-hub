@@ -4,9 +4,11 @@ const CONTENT_SIGNALS = "search=yes, ai-input=yes, ai-train=no";
 const TRAINING_AGENTS = ["GPTBot", "ClaudeBot", "Google-Extended"];
 
 const corePages = ["/", "/docs", "/visibility", "/website-intelligence", "/sovereignty", "/privacy", "/terms"];
-// Legal documents are published Arabic-first for an Egyptian audience; every other
-// bilingual page is English-first.
-const ARABIC_DEFAULT = new Set(["/privacy", "/terms"]);
+// The legal documents are bilingual but English-first, like every other bilingual page:
+// Arabic is served with ?lang=ar. ARABIC_DEFAULT stays empty unless a page must default to
+// Arabic for a legal or audience reason.
+const LEGAL_PAGES = new Set(["/privacy", "/terms"]);
+const ARABIC_DEFAULT = new Set();
 const publicGetOnly = [
   "/robots.txt", "/sitemap.xml", "/llms.txt", "/v1/services", "/v1/pricing",
   // Crawl policy reserves these standard public documentation paths for the API Discovery workstream.
@@ -29,7 +31,7 @@ function pages(managed) {
 }
 
 function bilingual(path, managed) {
-  if (ARABIC_DEFAULT.has(path)) return true;
+  if (LEGAL_PAGES.has(path)) return true;
   return managed && ["/", "/docs", "/marketplace", "/sovereignty"].includes(path);
 }
 
@@ -177,8 +179,8 @@ function llms(managed) {
     `- [Pricing](${canonical("/v1/pricing")})`,
     `- [AI visibility audit](${canonical("/visibility")})`,
     ...(managed ? [`- [Marketplace](${canonical("/marketplace")}): listing is not proof of execution.`] : []),
-    `- [Privacy Policy (Arabic)](${canonical("/privacy", "ar")}) · [English](${canonical("/privacy", "en")})`,
-    `- [Terms of Use (Arabic)](${canonical("/terms", "ar")}) · [English](${canonical("/terms", "en")})`,
+    `- [Privacy Policy (English)](${canonical("/privacy", "en")}) · [Arabic](${canonical("/privacy", "ar")})`,
+    `- [Terms of Use (English)](${canonical("/terms", "en")}) · [Arabic](${canonical("/terms", "ar")})`,
     "",
   ].join("\n");
 }
