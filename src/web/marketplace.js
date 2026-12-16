@@ -1,5 +1,6 @@
 import { layout } from "./pages.js";
 import { publicSkills } from "../commercial/marketplace.js";
+import { INTEGRATION_LIST } from "../integrations/catalog.js";
 import { esc } from "./pages.js";
 
 export function marketplacePage({ar,baseUrl}){
@@ -20,6 +21,7 @@ export function marketplacePage({ar,baseUrl}){
 {"tool_id":"text-stats","arguments":{"text":"Hello Mizan"}}</pre>
   <p>${l("Automatic model tool calling and custom remote MCP connections are not available yet.","استدعاء الأدوات تلقائيًا من النموذج وربط خوادم MCP الخارجية غير متاحين بعد.")}</p>
   </main>`;
+  const integrationNames=Object.fromEntries(INTEGRATION_LIST.map(app=>[app.id,app.name]));
   const script=`
 const t=${JSON.stringify(labels)};
 const status=document.getElementById("market-status");
@@ -63,7 +65,7 @@ function connectionButton(text,fn,disabled=false){
 }
 async function loadConnections(){
   const data=await connectionRequest();
-  const names={gmail:"Gmail",googlesheets:"Google Sheets",googledrive:"Google Drive",github:"GitHub",telegram:"Telegram",zohocrm:"Zoho CRM"};
+  const names=${JSON.stringify(integrationNames)};
   connBox.replaceChildren(...data.apps.map(app=>{
     const card=document.createElement("article");card.className="card";
     const h=document.createElement("h3");h.textContent=names[app.id]||app.id;card.append(h);

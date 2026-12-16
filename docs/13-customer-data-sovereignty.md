@@ -193,10 +193,14 @@ evidence), capabilities, mandatory dependencies and cross-boundary flows. Adapte
 one interface: `configuredApps`, `userRef`, `isOwned`, `safeLink`, `list`, `link`, `complete`,
 `get`, `revoke`, `execute`.
 
-The registry selects Composio only when fully configured, a local mock outside production,
-or a fail-closed disabled adapter. Mizan's tenancy, metering, billing and Glass Box code do
-not import provider-specific modules. Replacing Composio means implementing the adapter and
-descriptor, not changing Mizan Core.
+The registry selects Composio when fully configured, the owner-configured Zoho MCP adapter
+when `MIZAN_INTEGRATION_PROVIDER=zoho-mcp` or `ZOHO_MCP_URL` is set, a local mock outside
+production, or a fail-closed disabled adapter. An explicit provider selection that is missing
+its configuration fails closed rather than silently falling back. Mizan's tenancy, metering,
+billing and Glass Box code do not import provider-specific modules. The canonical app
+catalog, least-privilege scopes, read-only Zoho Bookings policy and write safety contract are
+documented in `docs/16-external-integrations.md`; it is metadata and policy only and never
+holds credentials or tenant identity.
 
 ## 9. Configuration
 
@@ -206,12 +210,16 @@ descriptor, not changing Mizan Core.
 | `COMPOSIO_BASE_URL` | API base; defaults to Composio Cloud, set to the BYOC deployment hostname |
 | `COMPOSIO_CONNECTIONS_ENABLED` | Enables connection management |
 | `COMPOSIO_TOOLS_ENABLED` | Enables external tool execution |
-| `COMPOSIO_AUTH_CONFIGS` | JSON map of app to auth config id |
+| `COMPOSIO_AUTH_CONFIGS` | JSON map of canonical app id (or toolkit alias) to auth config id |
 | `COMPOSIO_GMAIL_PROFILE_VERSION` | Pinned tool version |
 | `COMPOSIO_TOOL_DAILY_LIMIT` | Per-day cap, 1–1000 |
 | `COMPOSIO_CALLBACK_VERIFIER_CONFIGURED` | Attests the callback verifier is configured |
+| `ZOHO_MCP_URL` | Optional owner-controlled Zoho MCP endpoint; also selects the provider when no explicit provider or Composio config is set |
+| `ZOHO_MCP_TOKEN` | Optional bearer header for the MCP endpoint (secret; never returned) |
+| `ZOHO_OWNER_TENANT` | Tenant mapped to the owner Zoho MCP scope |
+| `ZOHO_MCP_CONNECTIONS` | Optional JSON map of tenant id to Zoho MCP scope |
 | `MIZAN_DEPLOYMENT_MODE` | Default deployment profile |
-| `MIZAN_INTEGRATION_PROVIDER` | Default provider id (for local/mock selection) |
+| `MIZAN_INTEGRATION_PROVIDER` | Explicit provider selection (`composio`, `zoho-mcp`, `local`); missing configuration fails closed |
 | `MIZAN_INTEGRATION_REGION` | BYOC region metadata |
 | `MIZAN_KEY_CUSTODY` | provider-managed, customer-managed or customer-hosted |
 | `BYOC_ENABLED`, `BYOC_TERMS_APPROVED` | Gate BYOC and customer-managed keys |

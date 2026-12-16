@@ -77,7 +77,9 @@ export function createZohoMcpAdapter({ env = {}, fetchImpl, getConnection, clien
 
   const adapter = {
     configuredApps() {
-      return mcpConfigured(env) ? { zoho: "mcp" } : {};
+      // One owner-configured MCP connection covers the Zoho capabilities; connections are
+      // surfaced under the canonical CRM app and mapped from the provider toolkit slug.
+      return mcpConfigured(env) ? { zohocrm: "mcp" } : {};
     },
     userRef(tenantId) {
       return "zoho:" + assertScope(String(tenantId));
@@ -88,7 +90,10 @@ export function createZohoMcpAdapter({ env = {}, fetchImpl, getConnection, clien
       return Boolean(item) && item.tenant === tenantId && typeof item.scope === "string" && item.scope.length > 0;
     },
     safeLink() { return null; },
-    async list(tenantId) {
+    async list(userId) {
+      // The connection route passes adapter.userRef(tenantId); direct callers may pass the
+      // raw tenant id. Strip only our own prefix and re-validate the tenant scope.
+      const tenantId = typeof userId === "string" && userId.startsWith("zoho:") ? userId.slice(5) : userId;
       const { scope } = requireOwned(tenantId);
       return [{ id: scope, tenant: tenantId, scope, toolkit: { slug: "zoho" }, status: "ACTIVE" }];
     },

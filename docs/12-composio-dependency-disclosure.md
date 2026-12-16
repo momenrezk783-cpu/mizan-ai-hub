@@ -187,3 +187,26 @@ Not allowed:
 - A written support-access policy and customer-visible audit export.
 - Verified retention settings in each Composio project, including backups and logs.
 - Commercial terms for Enterprise BYOC, cloud spend and support.
+
+## 8. Catalog, least-privilege scopes and write safety (2026-12-16)
+
+The canonical app catalog (`src/integrations/catalog.js`, documented in
+`docs/16-external-integrations.md`) is the single registration source for the connections
+route, Composio adapter, local mock and marketplace UI. It resolves provider toolkit slugs
+(such as `zoho` for canonical `zohocrm`) and declares the narrowest known read/write scopes
+and operations per app. `COMPOSIO_AUTH_CONFIGS` accepts canonical IDs or aliases; a
+canonical key wins, and a malformed canonical key fails closed. Zoho Bookings is registered
+read-only and its writes are rejected before any provider call.
+
+External tool execution now applies `src/integrations/safety.js`: transient read failures
+retry with bounded backoff, while write, financial and outbound actions never auto-retry and
+require a caller idempotency key. The key is removed before the provider request and the
+outcome is cached in a bounded store; the default store is in-memory per Worker isolate, so
+a durable store is still an open item for cross-isolate dedupe. Provider errors are replaced
+with safe code/status metadata, never provider bodies or credential-bearing messages. No
+credentials are added to the catalog, logs or Glass Box evidence, and tenant identity remains
+the `mizan-hub:<tenant>` user id rather than a provider credential.
+
+Live verification against provider test accounts remains configuration_required; local
+tests cover catalog registration, ownership/config normalization, read retries, write
+idempotency and read-only blocking.

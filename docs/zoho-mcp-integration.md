@@ -20,6 +20,8 @@ tests in this repository), **verified** (executed against the connected server),
 | Per-product organization discovery (Books, Billing) | implemented, locally tested, verified |
 | Schema-driven argument validation (required, type, enum) | implemented, locally tested, verified |
 | Live read execution (one read per product) | verified: CRM, Desk, Books, Mail, Billing all succeed |
+| Registry selection (`MIZAN_INTEGRATION_PROVIDER=zoho-mcp` / `ZOHO_MCP_URL`) and connection listing | implemented, locally tested |
+| Zoho Bookings read-only capabilities (`bookings.*`) | implemented, locally tested against a mock MCP server; live tool names configuration_required |
 | Mail send, financial actions | implemented behind grant + approval; **not executed** |
 | Billing subscription lookup | bounded: report tools only, no direct lookup |
 
@@ -63,9 +65,24 @@ Discovery was run read-only against the owner organization:
 | mail.read | ZohoMail | read | list_mails |
 | mail.send | ZohoMail | outbound_communication | send_mail |
 | billing.subscription_report | ZohoBilling | read | Get_Churned_Subscriptions_Report (report only) |
+| bookings.appointment_lookup | ZohoBookings | read | listAppointments, getAppointment (candidate names) |
+| bookings.availability_lookup | ZohoBookings | read | listAvailableSlots (candidate name) |
+| bookings.service_lookup | ZohoBookings | read | listServices (candidate name) |
+| bookings.staff_lookup | ZohoBookings | read | listStaff (candidate name) |
+| bookings.workspace_lookup | ZohoBookings | read | listWorkspaces (candidate name) |
+| bookings.resource_lookup | ZohoBookings | read | listResources (candidate name) |
+| bookings.date_override_lookup | ZohoBookings | read | listDateOverrides (candidate name) |
 
 The first candidate the server actually lists is used, so a provider rename degrades to
 `capability_unavailable` rather than a wrong call.
+
+Zoho Bookings is **read-only**: no write, financial, outbound or delete capability exists
+for `ZohoBookings`. Any mutation capability name (for example
+`bookings.appointment_create`) is refused as `capability_not_found` before a provider call.
+The candidate provider tool names above must be confirmed against the live server during
+configuration; the read-only policy is enforced in code regardless of which read tool the
+server exposes. The matching Composio catalog entry is also read-only (§3 of
+`docs/16-external-integrations.md`).
 
 ## Permissions
 
@@ -112,12 +129,30 @@ primitive types and enum values before any provider call. Because the schema nes
 differently per tool (`body.arguments` for some, top-level buckets for others), both shapes
 are handled. Invalid input fails as `invalid_arguments` with the offending field named.
 
+## Registry wiring and connections
+
+`src/integrations/registry.js` selects the Zoho MCP adapter when
+`MIZAN_INTEGRATION_PROVIDER=zoho-mcp` (fails closed if `ZOHO_MCP_URL` is absent) or, with no
+explicit provider and no Composio config, when `ZOHO_MCP_URL` is set. Composio still wins
+when both are configured without explicit selection. `integrationStatus` exposes only
+booleans (`zoho_mcp_configured`) and never the endpoint or token.
+
+One owner-configured MCP connection covers the Zoho capabilities. The adapter reports
+`configuredApps()` as `{ zohocrm: "mcp" }`; the connections route maps the provider toolkit
+slug `zoho` to the canonical app ID `zohocrm`. `list()` accepts either `adapter.userRef(tenant)`
+(`zoho:<tenant>`) or the raw tenant ID, strips only its own prefix and re-validates the tenant
+through `requireOwned`. `isOwned` still requires an exact tenant match; the owner scope is not
+a wildcard. Link/complete/revoke are not implemented for this provider because its
+credentials are deployment-managed (they fail with `501`).
+
 ## Configuration required
 
 - `ZOHO_MCP_URL`: the MCP endpoint. Set in the deployment environment, never committed.
 - `ZOHO_MCP_TOKEN`: only if the endpoint requires a bearer header; this endpoint embeds its
   key in the URL, so it is unset.
 - `ZOHO_OWNER_TENANT`: the tenant that represents the owner organization.
+- Optional `MIZAN_INTEGRATION_PROVIDER=zoho-mcp` for explicit registry selection.
+- Optional `ZOHO_MCP_CONNECTIONS` JSON `{"<tenantId>":"<scope>"}` to bind client scopes.
 - The organization and mail account are discovered; a deployment may pin a trusted id with
   `configuredOrganization(scope, product)` when a connection has more than one.
 
@@ -138,6 +173,12 @@ are handled. Invalid input fails as `invalid_arguments` with the offending field
 
 - Writes, mail send and financial actions are implemented but were not executed, by design.
 - Billing has report tools only; a direct subscription lookup is not exposed by the server.
+- Zoho Bookings candidate provider tool names have not been verified against a live
+  connection; the read-only policy itself is covered by local tests.
+- The default write idempotency store in `src/integrations/safety.js` is in-memory per
+  Worker isolate; a durable cross-isolate store is still required for strict write dedupe
+  (see `docs/16-external-integrations.md` §6). The Zoho MCP adapter currently relies on the
+  capability layer's grant/approval checks rather than that store.
 - A connection that lists several organizations needs one pinned in configuration.
 - The MCP gateway service (`src/services/mcp-gateway.js`) remains `501`; this adapter is a
   provider integration, not that gateway runtime.
