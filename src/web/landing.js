@@ -73,6 +73,16 @@ function codeBlock({ method, path, code, ar, label }) {
 
 /* ---------------------------------------------------------------------------------- nav */
 
+/**
+ * One collapsible group of pages in the side menu. `open` groups start expanded
+ * (the first group, or any group containing the current page).
+ */
+function navGroup(label, items, open = false) {
+  const links = items.map(([href, text, current]) =>
+    `<a href="${href}"${current ? ' aria-current="page"' : ""}>${text}</a>`).join("");
+  return `<details class="mz-nav-group"${open ? " open" : ""}><summary>${label}</summary>${links}</details>`;
+}
+
 function nav(ar) {
   const l = translator(ar);
   const docs = withLang(DOCS, ar);
@@ -87,17 +97,32 @@ function nav(ar) {
       <span></span><span></span>
     </button>
     <nav class="mz-menu" id="site-menu" aria-label="${l("Main navigation", "التنقل الرئيسي")}">
-      <div class="mz-nav-links">
-        <a href="#product">${l("Product", "المنتج")}</a>
-        <a href="#capabilities">${l("Capabilities", "القدرات")}</a>
-        <a href="#models">${l("Models & integrations", "النماذج والتكاملات")}</a>
-        <a href="#developers">${l("Developers", "المطورون")}</a>
-        <a href="${docs}">${l("Docs", "التوثيق")}</a>
-      </div>
+      ${navGroup(l("Products", "المنتجات"), [
+        ["/" + (ar ? "?lang=ar" : ""), "Mizan AI Hub", true],
+        ["/marketplace" + (ar ? "?lang=ar" : ""), "Marketplace"],
+        ["/visibility", l("AI visibility", "ظهور الذكاء الاصطناعي")],
+        ["/website-intelligence", "Website Intelligence"],
+      ], true)}
+      ${navGroup(l("Platform", "المنصة"), [
+        [docs, l("Docs", "التوثيق")],
+        ["/v1/catalog", l("API catalog", "كتالوج الـ API")],
+        ["/v1/status", l("Status", "حالة الخدمة")],
+        ["/sovereignty", l("Sovereignty", "السيادة")],
+      ])}
+      ${navGroup(l("Account", "الحساب"), [
+        [account, l("Console", "لوحة التحكم")],
+        ["/v1/account", "Account API"],
+      ])}
+      ${navGroup(l("On this page", "في الصفحة"), [
+        ["#product", l("Product", "المنتج")],
+        ["#capabilities", l("Capabilities", "القدرات")],
+        ["#models", l("Models & integrations", "النماذج والتكاملات")],
+        ["#developers", l("Developers", "المطورون")],
+      ])}
       <div class="mz-nav-actions">
         <a class="mz-lang" href="?lang=${ar ? "en" : "ar"}" hreflang="${ar ? "en" : "ar"}" lang="${ar ? "en" : "ar"}">${ar ? "EN" : "العربية"}</a>
         <a class="mz-btn ghost small" href="${account}">${l("Sign in", "الدخول")}</a>
-        <a class="mz-btn primary small" href="${account}">${l("Get started", "ابدأ الآن")}</a>
+        <a class="mz-btn primary small" href="${account}">GET API KEY</a>
       </div>
     </nav>
   </div>
@@ -793,6 +818,15 @@ html[lang="ar"] a:hover .mz-arrow { transform: scaleX(-1) translateX(3px); }
 html[lang="ar"] .mz-brand-text { letter-spacing: 0; }
 html[lang="ar"] .mz-brand-text small { letter-spacing: 0; text-transform: none; }
 .mz-menu { display: flex; align-items: center; gap: 26px; flex: 1; }
+.mz-nav-group { font-size: 14px; }
+.mz-nav-group summary { cursor: pointer; list-style: none; color: var(--muted); display: inline-flex; align-items: center; gap: 6px; }
+.mz-nav-group summary::-webkit-details-marker { display: none; }
+.mz-nav-group summary::after { content: "▾"; font-size: 10px; transition: transform .15s ease; }
+.mz-nav-group[open] summary::after { transform: rotate(180deg); }
+.mz-nav-group summary:hover { color: var(--ink); }
+.mz-nav-group a { display: block; padding: 6px 0 6px 14px; color: var(--ink); }
+[dir="rtl"] .mz-nav-group a { padding: 6px 14px 6px 0; }
+.mz-nav-group a[aria-current="page"] { color: var(--gold, var(--ink)); font-weight: 600; }
 .mz-nav-links { display: flex; gap: 22px; margin-inline-start: auto; font-size: 14px; }
 .mz-nav-links a { color: var(--muted); transition: color .15s ease; }
 .mz-nav-links a:hover { color: var(--ink); }
@@ -1075,6 +1109,8 @@ html[lang="ar"] .mz-footer-bottom { font-family: inherit; font-size: 11px; }
   .mz-menu.open { display: flex; }
   .mz-menu-toggle { display: grid; }
   .mz-nav-links { flex-direction: column; gap: 14px; margin: 0; font-size: 15px; }
+  .mz-nav-group { font-size: 15px; }
+  .mz-nav-group a { padding-block: 8px; }
   .mz-nav-actions { flex-wrap: wrap; }
   .mz-nav-actions .mz-btn { flex: 1; }
   .mz-nav-inner { position: relative; min-height: 64px; }

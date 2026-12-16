@@ -80,6 +80,7 @@ ${l("No option is advertised as complete zero-access or air-gapped operation.", 
 <p><a href="/docs${ar ? "?lang=ar" : ""}">${l("Developer documentation", "توثيق المطورين")}</a></p>
 </main>`;
   return layout({
+    active: "/sovereignty",
     title: l("Mizan AI Hub sovereignty and privacy", "سيادة وخصوصية ميزان AI Hub"),
     description: l("Customer data sovereignty, operator-blind privacy, Glass Box accountability and deployment choices.",
       "سيادة بيانات العميل، خصوصية عن المشغل، مساءلة Glass Box وخيارات التشغيل."),

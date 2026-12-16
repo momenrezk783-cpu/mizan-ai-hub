@@ -66,8 +66,33 @@ header.top {
 header.top .wrap { display: flex; align-items: center; gap: 20px; height: 60px; }
 .brand { font-weight: 650; letter-spacing: -.01em; }
 .brand span { color: var(--accent); }
-header.top nav { margin-left: auto; display: flex; gap: 18px; font-size: 14px; }
-header.top nav a { color: var(--dim); }
+header.top .wrap { justify-content: space-between; }
+.menu-btn { background: none; border: 1px solid var(--line); color: var(--ink); border-radius: 8px;
+  font-size: 18px; line-height: 1; padding: 8px 12px; cursor: pointer; }
+/* Collapsible side drawer with the page list. */
+.side { position: fixed; top: 0; bottom: 0; inset-inline-start: 0; width: min(320px, 86vw);
+  background: var(--panel); border-inline-end: 1px solid var(--line); z-index: 30;
+  display: flex; flex-direction: column; transform: translateX(-102%); transition: transform .2s ease; }
+[dir="rtl"] .side { transform: translateX(102%); }
+.side.open, [dir="rtl"] .side.open { transform: translateX(0); }
+.side-head { display: flex; align-items: center; justify-content: space-between; padding: 14px 16px; border-bottom: 1px solid var(--line); }
+.side-close { background: none; border: 0; color: var(--dim); font-size: 22px; line-height: 1; cursor: pointer; }
+.side-nav { padding: 12px; overflow-y: auto; display: grid; gap: 4px; align-content: start; }
+.side-nav details { border-radius: 8px; }
+.side-nav summary { cursor: pointer; list-style: none; padding: 8px 10px; font-size: 12px; font-weight: 600;
+  text-transform: uppercase; letter-spacing: .06em; color: var(--dim); display: flex; justify-content: space-between; }
+.side-nav summary::-webkit-details-marker { display: none; }
+.side-nav summary::after { content: "▸"; transition: transform .15s; }
+.side-nav details[open] summary::after { transform: rotate(90deg); }
+[dir="rtl"] .side-nav summary::after { content: "◂"; }
+[dir="rtl"] .side-nav details[open] summary::after { transform: rotate(-90deg); }
+.side-nav details a { display: block; padding: 7px 10px 7px 24px; border-radius: 6px; font-size: 14px; color: var(--ink); }
+[dir="rtl"] .side-nav details a { padding: 7px 24px 7px 10px; }
+.side-nav a:hover { background: #1b2027; text-decoration: none; }
+.side-nav a.active { background: rgba(77,163,255,.12); color: var(--accent); font-weight: 600; }
+.side-cta { display: block; margin: 12px 0 4px; text-align: center; padding: 11px 14px; border-radius: 8px;
+  background: var(--accent); color: #05131f !important; font-weight: 700; letter-spacing: .02em; }
+.side-cta:hover { filter: brightness(1.08); text-decoration: none; }
 h1 { font-size: clamp(30px, 5vw, 46px); line-height: 1.1; letter-spacing: -.02em; margin: 0 0 16px; }
 h2 { font-size: 22px; letter-spacing: -.01em; margin: 0 0 8px; }
 h3 { font-size: 15px; margin: 0 0 6px; }
@@ -139,16 +164,16 @@ footer .wrap { display: flex; gap: 16px; flex-wrap: wrap; }
 @media (max-width: 640px) { .legal .toc ol { columns: 1; } }
 @media (max-width: 640px) {
   .hero { padding: 48px 0 36px; }
-  header.top nav { gap: 12px; font-size: 13px; }
+
   th, td { padding: 10px 6px; }
-  header.top nav { flex-wrap: wrap; justify-content: end; }
+
 }
 `.trim();
 }
 
 export function layout({
   title, description, body, script = "", baseUrl = "", language = "en", commercial = false,
-  header = true, footer = true, extraStyles = "", head = "",
+  header = true, footer = true, extraStyles = "", head = "", active = "",
 }) {
   const suffix = language === "ar" ? "?lang=ar" : "";
   const ar = language === "ar";
@@ -170,16 +195,9 @@ ${head}
 <body>
 ${header ? `<header class="top"><div class="wrap">
   <a class="brand" href="/">Mizan <span>AI Hub</span></a>
-  <nav>
-    <a href="/${suffix}#pricing">${ar ? "الأسعار" : "Pricing"}</a>
-    ${commercial ? `<a href="/${suffix}#solutions">${ar ? "الحلول" : "Solutions"}</a>` : ""}
-    ${commercial ? `<a href="/marketplace${suffix}">Marketplace</a>` : ""}
-    <a href="/visibility">AI visibility</a>
-    <a href="/website-intelligence">Website Intelligence</a>
-    <a href="/docs${suffix}">${ar ? "التوثيق" : "Docs"}</a>
-    <a href="${commercial ? "/account" : "/console"}${suffix}">${ar ? "الحساب" : "Console"}</a>
-  </nav>
-</div></header>` : ""}
+  <button class="menu-btn" id="menuBtn" type="button" aria-expanded="false" aria-controls="sideNav" aria-label="${ar ? "الصفحات" : "Pages"}">☰</button>
+</div></header>
+${sideNav({ ar, suffix, commercial, active })}` : ""}
 ${body}
 ${footer ? `<footer><div class="wrap">
   <span>Mizan AI Hub</span>
@@ -192,9 +210,71 @@ ${footer ? `<footer><div class="wrap">
   <a href="${commercial ? "/v1/status" : "/health"}">${ar ? "حالة الخدمة" : "Status"}</a>
   <span class="muted" style="margin-left:auto">${esc(baseUrl)}</span>
 </div></footer>` : ""}
+<script>${menuScript()}</script>
 ${script ? `<script>${script}</script>` : ""}
 </body>
 </html>`;
+}
+
+/**
+ * Sidebar page list. First group is Products, the last entry is GET API KEY;
+ * groups are collapsible and nest their pages. Add pages here, not in markup.
+ */
+function sideNav({ ar, suffix, commercial, active }) {
+  const consoleHref = (commercial ? "/account" : "/console") + suffix;
+  const groups = [
+    { label: ar ? "المنتجات" : "Products", items: [
+      ["/" + suffix, "Mizan AI Hub"],
+      ["/marketplace" + suffix, "Marketplace"],
+      ["/visibility", ar ? "ظهور الذكاء الاصطناعي" : "AI visibility"],
+      ["/website-intelligence", "Website Intelligence"],
+    ] },
+    { label: ar ? "المنصة" : "Platform", items: [
+      ["/docs" + suffix, ar ? "التوثيق" : "Docs"],
+      ["/v1/catalog", ar ? "كتالوج الـ API" : "API catalog"],
+      ["/v1/status", ar ? "حالة الخدمة" : "Status"],
+      ["/sovereignty", ar ? "السيادة" : "Sovereignty"],
+    ] },
+    { label: ar ? "الحساب" : "Account", items: [
+      [consoleHref, ar ? "لوحة التحكم" : "Console"],
+      ["/v1/account", "Account API"],
+    ] },
+  ];
+  // A page is active by exact match, or as the parent of a nested path.
+  const isActive = (href) => {
+    if (!active) return false;
+    const path = href.split("?")[0].split("#")[0].replace(/\/$/, "") || "/";
+    const here = active.replace(/\/$/, "") || "/";
+    return path === here || (path !== "/" && here.startsWith(path + "/"));
+  };
+  const link = ([href, label]) =>
+    `<a href="${href}"${isActive(href) ? ' class="active" aria-current="page"' : ""}>${label}</a>`;
+  const group = ({ label, items }) =>
+    `<details${items.some(([href]) => isActive(href)) || label === groups[0]?.label ? " open" : ""}>
+      <summary>${label}</summary>${items.map(link).join("")}
+    </details>`;
+  const keyHref = consoleHref;
+  return `<aside class="side" id="sideNav">
+  <div class="side-head">
+    <a class="brand" href="/${suffix}">Mizan <span>AI Hub</span></a>
+    <button class="side-close" id="menuClose" type="button" aria-label="${ar ? "إغلاق" : "Close"}">×</button>
+  </div>
+  <nav class="side-nav" aria-label="${ar ? "صفحات الموقع" : "Site pages"}">
+    ${groups.map(group).join("\n    ")}
+    <a class="side-cta" href="${keyHref}">GET API KEY</a>
+  </nav>
+</aside>`;
+}
+
+function menuScript() {
+  return `(function(){
+  var btn=document.getElementById('menuBtn'),side=document.getElementById('sideNav'),close=document.getElementById('menuClose');
+  if(!btn||!side)return;
+  var set=function(open){side.classList.toggle('open',open);btn.setAttribute('aria-expanded',String(open));};
+  btn.addEventListener('click',function(){set(!side.classList.contains('open'));});
+  close&&close.addEventListener('click',function(){set(false);});
+  document.addEventListener('keydown',function(e){if(e.key==='Escape')set(false);});
+}());`;
 }
 
 const CURL = `curl https://YOUR-HOST/v1/ai/chat/completions \\
@@ -346,6 +426,7 @@ ${blocked
     body,
     script: signupScript,
     baseUrl,
+    active: "/",
   });
 }
 
@@ -430,6 +511,7 @@ ${CURL.replace("YOUR-HOST", host)}`)}</pre>
     description: "API reference, authentication, errors and billing for Mizan AI Hub.",
     body,
     baseUrl,
+    active: "/docs",
   });
 }
 
@@ -586,6 +668,7 @@ if (stored()) load();
     body,
     script,
     baseUrl,
+    active: "/console",
   });
 }
 
@@ -764,5 +847,6 @@ form.addEventListener("submit", async (event) => {
     body,
     script,
     baseUrl,
+    active: "/visibility",
   });
 }
