@@ -30,6 +30,8 @@ const verify = (token, extra = {}) => verifyIdToken(token, {
 
 test("a valid Google identity is accepted and normalized", async () => {
   const identity = await verify(await sign(claims()));
+  // The provider is part of the verified identity: account resolution keys on (provider, subject).
+  assert.equal(identity.provider, "google");
   assert.equal(identity.subject, "google-sub-1");
   assert.equal(identity.email, "user@example.com");
   assert.equal(identity.emailVerified, true);
