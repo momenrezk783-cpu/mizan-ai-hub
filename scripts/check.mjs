@@ -15,6 +15,8 @@ const modules = [
   "../src/services/registry.js",
   "../src/services/ai-api.js",
   "../src/services/mcp-gateway.js",
+  "../src/integrations/catalog.js",
+  "../src/integrations/safety.js",
   "../src/integrations/contract.js",
   "../src/integrations/composio.js",
   "../src/integrations/local.js",

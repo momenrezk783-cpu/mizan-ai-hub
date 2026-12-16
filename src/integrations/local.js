@@ -3,6 +3,7 @@
 // Proves that the provider contract is implementable without any external service. It is
 // enabled only in local preview or explicit non-production tests, never in production.
 
+import { INTEGRATION_APPS, appById, appForTool, appForToolkit, isToolAllowed } from "./catalog.js";
 import { defineIntegrationProvider } from "./contract.js";
 
 export const localDescriptor = defineIntegrationProvider({
@@ -25,18 +26,62 @@ export const localDescriptor = defineIntegrationProvider({
   notes: ["Test and local-preview only. Never enabled in production."],
 });
 
+const GMAIL_APP = INTEGRATION_APPS.includes("gmail") ? "gmail" : null;
+
+function configuredApps(input) {
+  const out = {};
+  if (!input || typeof input !== "object" || Array.isArray(input)) return out;
+  for (const [key, value] of Object.entries(input)) {
+    const appId = appForToolkit(key);
+    if (appId && typeof value === "string" && value) out[appId] = value;
+  }
+  return out;
+}
+
+function adapterError(status, code, message) {
+  return Object.assign(new Error(message), { status, code });
+}
+
+function mockResponse(toolSlug) {
+  switch (toolSlug) {
+    case "GMAIL_GET_PROFILE":
+      return { response: { emailAddress: "local@example.invalid", messagesTotal: 0, threadsTotal: 0 } };
+    case "ZOHO_GET_PROFILE":
+      return { response: { display_name: "Local Test", email: "local@example.invalid" } };
+    case "ZOHO_BOOKINGS_LIST_APPOINTMENTS":
+      return { response: { appointments: [] } };
+    case "ZOHO_BOOKINGS_GET_APPOINTMENT":
+      return { response: { appointment: null } };
+    case "ZOHO_BOOKINGS_LIST_SERVICES":
+      return { response: { services: [] } };
+    case "ZOHO_BOOKINGS_LIST_STAFF":
+      return { response: { staff: [] } };
+    case "ZOHO_BOOKINGS_LIST_WORKSPACES":
+      return { response: { workspaces: [] } };
+    default:
+      // Never echo arguments: mock output is provider-shaped metadata only.
+      return { response: { tool: toolSlug, ok: true } };
+  }
+}
+
 export function createLocalAdapter({ apps = {}, connections = [] } = {}) {
+  const configured = configuredApps(apps);
   const store = new Map(connections.map((item) => [item.id, { ...item }]));
   let sequence = 0;
   const next = () => "lca_" + (++sequence);
 
   return {
-    configuredApps: () => ({ ...apps }),
+    configuredApps: () => ({ ...configured }),
     userRef: (tenantId) => "local:" + tenantId,
     isOwned(item, tenantId, config) {
+      const effective = config ?? configured;
+      const appId = appForToolkit(item?.toolkit?.slug);
+      if (!appId) return false;
+      const configuredConfig = Object.hasOwn(effective, appId)
+        ? effective[appId] : effective[item.toolkit.slug];
       return item?.user_id === "local:" + tenantId &&
-        Object.hasOwn(config ?? apps, item?.toolkit?.slug ?? "") &&
-        (config ?? apps)[item.toolkit.slug] === item?.auth_config?.id;
+        configuredConfig !== undefined &&
+        configuredConfig === item?.auth_config?.id;
     },
     safeLink(raw) {
       try {
@@ -58,10 +103,21 @@ export function createLocalAdapter({ apps = {}, connections = [] } = {}) {
       };
     },
     async complete(sessionUri, userId) {
+      let authConfigId = null;
+      try { authConfigId = new URL(sessionUri).searchParams.get("config"); } catch { /* invalid session */ }
+      const matched = authConfigId === null ? null
+        : INTEGRATION_APPS.find((appId) => configured[appId] === authConfigId) ?? null;
+      if (authConfigId !== null && !matched) {
+        throw adapterError(400, "invalid_session", "Invalid authorization session.");
+      }
+      const appId = matched ?? GMAIL_APP;
+      if (!appId) throw adapterError(400, "invalid_session", "Invalid authorization session.");
+      const toolkit = appById(appId).toolkit;
       const id = next();
       store.set(id, {
         id, user_id: userId, status: "ACTIVE",
-        toolkit: { slug: "gmail" }, auth_config: { id: apps.gmail ?? "local" },
+        toolkit: { slug: toolkit },
+        auth_config: { id: matched ? authConfigId : (configured[appId] ?? "local") },
         experimental: { account_type: "PRIVATE" },
       });
       return { connected_account_id: id };
@@ -76,11 +132,11 @@ export function createLocalAdapter({ apps = {}, connections = [] } = {}) {
       if (item) item.status = "REVOKED";
       return { connected_account: { status: "REVOKED" } };
     },
-    async execute() {
-      return {
-        successful: true,
-        data: { response: { emailAddress: "local@example.invalid", messagesTotal: 0, threadsTotal: 0 } },
-      };
+    async execute(toolSlug) {
+      const appId = appForTool(toolSlug);
+      if (!appId) throw adapterError(403, "tool_not_allowed", "Tool is not available.");
+      if (!isToolAllowed(appId, toolSlug)) throw adapterError(403, "read_only", "Tool is read-only for this connection.");
+      return { successful: true, data: mockResponse(toolSlug) };
     },
   };
 }

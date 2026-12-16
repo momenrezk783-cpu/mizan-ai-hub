@@ -5,11 +5,22 @@
 // touch Mizan's tenancy, metering, billing or Glass Box code.
 
 import { fail } from "../lib/http.js";
+import { INTEGRATION_LIST, appForTool, appForToolkit, isToolAllowed, operationEffect } from "./catalog.js";
 import { defineIntegrationProvider } from "./contract.js";
+import { executeWithSafety, requestFingerprint } from "./safety.js";
 
-const apps = Object.freeze(["gmail", "googlesheets", "googledrive", "github", "telegram", "zohocrm"]);
 const DEFAULT_BASE = "https://backend.composio.dev/api/v3.1";
 const validId = (value) => typeof value === "string" && /^[a-zA-Z0-9_-]{3,150}$/.test(value);
+
+// Canonical id first, then the provider toolkit slug and aliases. A present canonical key
+// never falls back to an alias, so a stale alias cannot silently re-enable a disabled app.
+function configuredAuthConfig(raw, app) {
+  if (Object.hasOwn(raw, app.id)) return validId(raw[app.id]) ? raw[app.id] : null;
+  for (const key of [app.toolkit, ...app.aliases]) {
+    if (Object.hasOwn(raw, key) && validId(raw[key])) return raw[key];
+  }
+  return null;
+}
 
 /** The provider API base. BYOC points this at the customer's deployment hostname. */
 export function composioBaseUrl(env) {
@@ -27,18 +38,24 @@ export function composioConfig(env) {
       env.COMPOSIO_CALLBACK_VERIFIER_CONFIGURED !== "true" || !env.COMPOSIO_API_KEY) return {};
   try {
     const raw = JSON.parse(env.COMPOSIO_AUTH_CONFIGS || "{}");
-    return Object.fromEntries(apps.filter((app) => validId(raw?.[app])).map((app) => [app, raw[app]]));
+    if (!raw || typeof raw !== "object" || Array.isArray(raw)) return {};
+    return Object.fromEntries(INTEGRATION_LIST
+      .map((app) => [app.id, configuredAuthConfig(raw, app)])
+      .filter(([, authConfigId]) => authConfigId !== null));
   } catch {
     return {};
   }
 }
 
 export function composioOwnership(item, tenantId, config) {
-  return item?.user_id === "mizan-hub:" + tenantId && validId(item?.id) &&
-    item?.experimental?.account_type === "PRIVATE" &&
-    typeof item?.toolkit?.slug === "string" &&
-    Object.hasOwn(config, item.toolkit.slug.toLowerCase()) &&
-    config[item.toolkit.slug.toLowerCase()] === item?.auth_config?.id;
+  if (item?.user_id !== "mizan-hub:" + tenantId || !validId(item?.id) ||
+      item?.experimental?.account_type !== "PRIVATE" ||
+      typeof item?.toolkit?.slug !== "string" || !config || typeof config !== "object") return false;
+  const slug = item.toolkit.slug.toLowerCase();
+  const appId = appForToolkit(slug);
+  if (!appId) return false;
+  const authConfigId = Object.hasOwn(config, appId) ? config[appId] : config[slug];
+  return authConfigId === item?.auth_config?.id;
 }
 
 export function composioSafeLink(raw, deploymentOrigin) {
@@ -95,9 +112,16 @@ export const composioDescriptor = defineIntegrationProvider({
   ],
 });
 
-export function composioAdapter(env, fetcher = fetch) {
+function providerPayload(payload) {
+  if (!payload || typeof payload !== "object" || Array.isArray(payload)) return payload;
+  const { idempotency_key: _localKey, ...forwarded } = payload;
+  return forwarded;
+}
+
+export function composioAdapter(env, fetcher = fetch, safety = {}) {
   const base = composioBaseUrl(env);
   const deploymentOrigin = new URL(base).origin;
+  const { store, retry } = safety ?? {};
   async function call(path, method = "GET", body) {
     const response = await fetcher(base + path, {
       method,
@@ -120,6 +144,28 @@ export function composioAdapter(env, fetcher = fetch) {
     }
   }
 
+  async function rawExecute(toolSlug, payload) {
+    const response = await fetcher(base + "/tools/execute/" + encodeURIComponent(toolSlug), {
+      method: "POST",
+      headers: {
+        "x-api-key": env.COMPOSIO_API_KEY,
+        "content-type": "application/json",
+        accept: "application/json",
+      },
+      redirect: "error",
+      signal: AbortSignal.timeout(10000),
+      body: JSON.stringify(payload),
+    });
+    if (!response.ok) {
+      throw Object.assign(new Error("Provider request failed"), { status: response.status, code: "provider_error" });
+    }
+    try {
+      return await response.json();
+    } catch {
+      throw Object.assign(new Error("Invalid provider response"), { status: 502, code: "provider_error" });
+    }
+  }
+
   return {
     configuredApps: () => composioConfig(env),
     userRef: (tenantId) => "mizan-hub:" + tenantId,
@@ -139,19 +185,43 @@ export function composioAdapter(env, fetcher = fetch) {
     get: (id) => call("/connected_accounts/" + encodeURIComponent(id)),
     revoke: (id) => call("/connected_accounts/" + encodeURIComponent(id) + "/revoke", "POST", {}),
     async execute(toolSlug, payload) {
-      const response = await fetcher(base + "/tools/execute/" + encodeURIComponent(toolSlug), {
-        method: "POST",
-        headers: {
-          "x-api-key": env.COMPOSIO_API_KEY,
-          "content-type": "application/json",
-          accept: "application/json",
-        },
-        redirect: "error",
-        signal: AbortSignal.timeout(10000),
-        body: JSON.stringify(payload),
+      const appId = appForTool(toolSlug);
+      if (!appId) throw fail(403, "tool_not_allowed", "Tool is not available.");
+      const effect = operationEffect(appId, toolSlug);
+      if (!isToolAllowed(appId, toolSlug)) {
+        if (effect === "write") throw fail(403, "read_only", "This integration is read-only.");
+        throw fail(403, "tool_not_allowed", "Tool is not available.");
+      }
+      const forwarded = providerPayload(payload);
+      if (effect === "read") {
+        return executeWithSafety({
+          effect: "read",
+          retry,
+          run: () => rawExecute(toolSlug, forwarded),
+        });
+      }
+      const idempotencyKey = payload && typeof payload === "object" && !Array.isArray(payload)
+        ? payload.idempotency_key : undefined;
+      if (typeof idempotencyKey !== "string" || !idempotencyKey || idempotencyKey.length > 200) {
+        throw fail(400, "idempotency_key_required", "Writes require an idempotency key.");
+      }
+      const tenantRef = typeof payload?.user_id === "string" && payload.user_id
+        ? payload.user_id : "unknown-tenant";
+      const accountRef = typeof payload?.connected_account_id === "string" && payload.connected_account_id
+        ? payload.connected_account_id : "unknown-account";
+      const key = await requestFingerprint({
+        tenantId: tenantRef,
+        appId,
+        toolSlug,
+        arguments: { connected_account_id: accountRef },
+        idempotencyKey,
       });
-      if (!response.ok) throw new Error("Provider request failed");
-      return response.json();
+      return executeWithSafety({
+        effect,
+        key,
+        store,
+        run: () => rawExecute(toolSlug, forwarded),
+      });
     },
   };
 }

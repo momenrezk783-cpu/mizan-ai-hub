@@ -42,6 +42,19 @@ test("a tenant without a connection is refused", async () => {
     (error) => error.code === "connection_required");
 });
 
+test("the adapter lists connections from either the provider user ref or the raw tenant id", async () => {
+  const { adapter } = twoOrganizations();
+  const fromRef = await adapter.list(adapter.userRef("tenant-owner"));
+  const fromRaw = await adapter.list("tenant-owner");
+  assert.equal(fromRef.length, 1);
+  assert.equal(fromRef[0].tenant, "tenant-owner");
+  assert.equal(fromRef[0].toolkit.slug, "zoho");
+  assert.deepEqual(fromRef, fromRaw);
+  await assert.rejects(adapter.list(adapter.userRef("tenant-stranger")),
+    (error) => error.code === "connection_required");
+  assert.deepEqual(adapter.configuredApps(), { zohocrm: "mcp" });
+});
+
 test("the owner organization's data is unreachable from a client tenant, and the reverse", async () => {
   const { adapter, ownerServer, clientServer } = twoOrganizations();
   await adapter.execute("crm.customer_lookup", { path_variables: { module: "Leads" } }, { tenantId: "tenant-owner" });

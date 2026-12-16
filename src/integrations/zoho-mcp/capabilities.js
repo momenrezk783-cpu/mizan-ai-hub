@@ -80,6 +80,44 @@ export const CAPABILITIES = Object.freeze({
     summary: "Read a Billing subscription report. A direct subscription lookup is not available.",
     limitations: ["report_only", "no_direct_subscription_lookup"],
   }),
+  // Zoho Bookings is read-only: there are deliberately no write, delete or mutation
+  // capabilities for ZohoBookings, so any mutation name fails as capability_not_found before
+  // a provider call. Candidate tool names are resolved by discovery; no write tool is mapped.
+  "bookings.appointment_lookup": Object.freeze({
+    service: "ZohoBookings", effect: "read",
+    tools: ["ZohoBookings_listAppointments", "ZohoBookings_getAppointment"],
+    summary: "List or read Zoho Bookings appointments.",
+  }),
+  "bookings.availability_lookup": Object.freeze({
+    service: "ZohoBookings", effect: "read",
+    tools: ["ZohoBookings_listAvailableSlots"],
+    summary: "Read available booking slots.",
+  }),
+  "bookings.service_lookup": Object.freeze({
+    service: "ZohoBookings", effect: "read",
+    tools: ["ZohoBookings_listServices"],
+    summary: "List Zoho Bookings services.",
+  }),
+  "bookings.staff_lookup": Object.freeze({
+    service: "ZohoBookings", effect: "read",
+    tools: ["ZohoBookings_listStaff"],
+    summary: "List Zoho Bookings staff.",
+  }),
+  "bookings.workspace_lookup": Object.freeze({
+    service: "ZohoBookings", effect: "read",
+    tools: ["ZohoBookings_listWorkspaces"],
+    summary: "List Zoho Bookings workspaces.",
+  }),
+  "bookings.resource_lookup": Object.freeze({
+    service: "ZohoBookings", effect: "read",
+    tools: ["ZohoBookings_listResources"],
+    summary: "List Zoho Bookings resources.",
+  }),
+  "bookings.date_override_lookup": Object.freeze({
+    service: "ZohoBookings", effect: "read",
+    tools: ["ZohoBookings_listDateOverrides"],
+    summary: "List Zoho Bookings date overrides.",
+  }),
 });
 
 /**
