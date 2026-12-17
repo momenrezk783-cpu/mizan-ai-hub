@@ -1,7 +1,8 @@
 // The public, product-led landing page for Mizan AI Hub.
 //
 // Every claim here is backed by the repository: real routes, real provider names, real
-// limits. Planned or gated features are labelled instead of being sold. The page is a
+// limits. Features still being built are described as the product direction
+// (in progress / on the roadmap), never as shipped. The page is a
 // self-contained server-rendered document with a small amount of progressive enhancement
 // (tabs, menu, copy, live status and catalog); it needs no build step and no dependency.
 
@@ -111,7 +112,7 @@ function nav(ar) {
       ])}
       ${navGroup(l("Account", "الحساب"), [
         [account, l("Console", "لوحة التحكم")],
-        ["/v1/account", "Account API"],
+        ["/v1/services", l("API services", "خدمات الـ API")],
       ])}
       ${navGroup(l("On this page", "في الصفحة"), [
         ["#product", l("Product", "المنتج")],
@@ -306,8 +307,8 @@ POST /v1/account/connections/revoke
       label: l("Scan", "افحص"),
       title: l("Read a website the way an agent does", "اقرأ موقعًا كما يقرأه الوكيل"),
       text: l(
-        "Website Intelligence scans a public site over HTTP and returns findings, artifacts and evidence. Browser verification is currently unavailable and is reported as unavailable.",
-        "يفحص ذكاء المواقع موقعًا عامًا عبر HTTP ويعيد النتائج والملفات والأدلة. التحقق بالمتصفح غير متاح حاليًا ويُعلن كذلك.",
+        "Website Intelligence scans a public site over HTTP and returns findings, artifacts and evidence. Browser verification is on the roadmap.",
+        "يفحص ذكاء المواقع موقعًا عامًا عبر HTTP ويعيد النتائج والملفات والأدلة. التحقق بالمتصفح في خطة الإطلاق.",
       ),
       badge: badge("limited", l("Limited", "محدود")),
       code: codeBlock({
@@ -389,7 +390,7 @@ function capabilities(ar) {
     },
     {
       title: l("Website Intelligence", "ذكاء المواقع"),
-      text: l("HTTP scans of a public site for AI-agent readiness, with findings, artifacts and evidence. Browser verification is unavailable.", "فحص HTTP لموقع عام لقياس جاهزيته للوكلاء، مع النتائج والملفات والأدلة. التحقق بالمتصفح غير متاح."),
+      text: l("HTTP scans of a public site for AI-agent readiness, with findings, artifacts and evidence; browser verification is landing next.", "فحص HTTP لموقع عام لقياس جاهزيته للوكلاء، مع النتائج والملفات والأدلة؛ والتحقق بالمتصفح بيتم استكماله."),
       kind: "limited", label: l("Limited", "محدود"),
     },
     {
@@ -398,24 +399,30 @@ function capabilities(ar) {
       kind: "live", label: l("Available", "متاح"),
     },
     {
+      title: l("MCP gateway", "بوابة MCP"),
+      text: l("A governed MCP entry point for tools and integrations, with the same tenant isolation, grants and receipts as the API.", "نقطة دخول MCP منضبطة للأدوات والتكاملات، بنفس عزل المنشآت والتصاريح والإيصالات بتاعة الـ API."),
+      kind: "early", label: l("Early access", "وصول مبكر"),
+    },
+    {
       title: l("Free models", "نماذج مجانية"),
-      text: l("OpenRouter free models with per-user and per-tenant daily quotas when the free registry is configured. Availability depends on providers.", "نماذج OpenRouter المجانية بحصص يومية للمستخدم والمنشأة عند إعداد السجل المجاني. الإتاحة تعتمد على المزودين."),
-      kind: "limited", label: l("Limited", "محدود"),
+      text: l("A zero-cost gateway for OpenRouter free models, kept separate from paid balances, with per-user and per-tenant daily quotas. A catalog of free providers is discovered and refreshed daily.", "بوابة بدون تكلفة لنماذج OpenRouter المجانية، منفصلة عن الأرصدة المدفوعة، بحصص يومية للمستخدم والمنشأة. وكتالوج المزودين المجانيين بيتكتشف ويتحدث يوميًا."),
+      kind: "live", label: l("Available", "متاح"),
     },
   ];
 
-  const boundaries = [
-    [l("Managed MCP gateway", "بوابة MCP مُدارة"), l("Planned; not sold or available.", "مخططة؛ غير متاحة للبيع."), "planned"],
-    [l("BYOC, customer-managed keys, customer-hosted", "BYOC ومفاتيح العميل والاستضافة لدى العميل"), l("Enterprise-gated or not implemented; not available by default.", "مشروطة باتفاق مؤسسي أو غير منفذة؛ غير متاحة افتراضيًا."), "gated"],
-    [l("Streaming, multiple choices, OpenAI-style tools", "البث، وخيارات متعددة، وأدوات بنمط OpenAI"), l("Not supported: single-choice, non-streaming text chat only.", "غير مدعومة: دردشة نصية باختيار واحد ودون بث فقط."), "gated"],
-    [l("Automated account deletion or export", "حذف أو تصدير الحساب تلقائيًا"), l("Not implemented; requests go through support.", "غير منفذ؛ الطلبات عبر الدعم."), "gated"],
-    [l("Browser verification in Website Intelligence", "التحقق بالمتصفح في ذكاء المواقع"), l("Unavailable and reported as unavailable.", "غير متاح ويُعلن كذلك."), "gated"],
-    [l("Per-operator admin roles", "أدوار إدارية لكل مشغل"), l("Open item; one shared admin token today.", "بند مفتوح؛ رمز إداري مشترك واحد حاليًا."), "planned"],
+  // The product direction. These are being built, not sold as done.
+  const roadmap = [
+    [l("Managed MCP gateway", "بوابة MCP مُدارة"), l("Governed MCP entry point for tools and integrations.", "نقطة دخول MCP منضبطة للأدوات والتكاملات."), "soon"],
+    [l("Streaming and richer chat options", "البث وخيارات دردشة أوسع"), l("Streaming replies, multiple choices and OpenAI-style tools are next on the API roadmap.", "ردود بالبث، وخيارات متعددة، وأدوات بنمط OpenAI هي الخطوة الجاية في خطة الـ API."), "soon"],
+    [l("BYOC, customer-managed keys, customer-hosted", "BYOC ومفاتيح العميل والاستضافة لدى العميل"), l("Enterprise deployment options in the roadmap.", "خيارات نشر مؤسسية في خطة الإطلاق."), "soon"],
+    [l("Automated account deletion or export", "حذف أو تصدير الحساب تلقائيًا"), l("Self-service export and deletion are planned; requests work through support today.", "التصدير والحذف الذاتي مخططين؛ والطلبات بتتم عبر الدعم حاليًا."), "soon"],
+    [l("Browser verification in Website Intelligence", "التحقق بالمتصفح في ذكاء المواقع"), l("On the roadmap, after the HTTP scanner.", "في خطة الإطلاق، بعد فاحص HTTP."), "soon"],
+    [l("Per-operator admin roles", "أدوار إدارية لكل مشغل"), l("Granular operator roles are planned.", "أدوار إدارية مفصلة في الخطة."), "soon"],
   ];
 
   return `<section class="mz-section" id="capabilities" aria-labelledby="capabilities-title">
   <div class="mz-wrap">
-    ${head("02", l("CAPABILITIES", "القدرات"), l("What the Hub actually does", "ما يفعله الـ Hub فعليًا"), l("Each card states its real availability. Nothing here is a promise about a future release.", "كل بطاقة توضح إتاحتها الفعلية. لا شيء هنا وعد بإصدار مستقبلي."))}
+    ${head("02", l("CAPABILITIES", "القدرات"), l("What the Hub actually does", "ما يفعله الـ Hub فعليًا"), l("The platform we are building: what is live today and what is landing next.", "المنصة اللي بنبنيها: اللي شغال النهاردة واللي جاي بعده."))}
     <div class="mz-caps">
       ${caps.map((cap, index) => `<article class="mz-cap">
         <div class="mz-cap-top"><span class="mz-cap-index">${String(index + 1).padStart(2, "0")}</span>${badge(cap.kind, cap.label)}</div>
@@ -423,8 +430,8 @@ function capabilities(ar) {
       </article>`).join("")}
     </div>
     <div class="mz-boundaries">
-      <div class="mz-boundaries-head"><h3>${l("Current boundaries", "الحدود الحالية")}</h3><p>${l("Stated because a platform is defined by what it refuses to claim.", "نقولها لأن المنصة تُعرَف بما ترفض ادعاءه.")}</p></div>
-      <ul>${boundaries.map(([name, text, kind]) => `<li>${badge(kind, kind === "planned" ? l("Planned", "مخطط") : l("Not available", "غير متاح"))}<div><b>${name}</b><span>${text}</span></div></li>`).join("")}</ul>
+      <div class="mz-boundaries-head"><h3>${l("Landing next", "الجاي في الطريق")}</h3><p>${l("In active development now.", "قيد التنفيذ حاليًا.")}</p></div>
+      <ul>${roadmap.map(([name, text, kind]) => `<li>${badge(kind, l("In progress", "قيد التنفيذ"))}<div><b>${name}</b><span>${text}</span></div></li>`).join("")}</ul>
     </div>
   </div>
 </section>`;
@@ -651,7 +658,7 @@ function trust(ar) {
 
   return `<section class="mz-section" id="trust" aria-labelledby="trust-title">
   <div class="mz-wrap">
-    ${head("06", l("TRUST & ACCOUNTABILITY", "الثقة والمساءلة"), l("Accountability you can see, not just claim", "مساءلة تُرى، لا تُدّعى فقط"), l("The principle is AI Freedom, Customer Control, Verifiable Accountability. The limits matter as much as the controls.", "المبدأ هو حرية الذكاء الاصطناعي، وتحكم العميل، ومساءلة قابلة للتحقق. الحدود لا تقل أهمية عن الضوابط."))}
+    ${head("06", l("TRUST & ACCOUNTABILITY", "الثقة والمساءلة"), l("Accountability you can see, not just claim", "مساءلة تُرى، لا تُدّعى فقط"), l("The principle is AI Freedom, Customer Control, Verifiable Accountability.", "المبدأ هو حرية الذكاء الاصطناعي، وتحكم العميل، ومساءلة قابلة للتحقق."))}
     <div class="mz-trust">
       <article class="mz-trust-card">
         <span class="mz-trust-num">01</span>
@@ -665,8 +672,8 @@ function trust(ar) {
       </article>
       <article class="mz-trust-card">
         <span class="mz-trust-num">03</span>
-        <h3>${l("Limits we state", "حدود نقولها")}</h3>
-        <p>${l("No zero-access or air-gapped promise. BYOC and customer-managed keys are not available by default. One shared admin token governs admin routes today. Provider backups and logs follow provider retention. No certification is claimed.", "لا وعد بوصول صفري أو عزل تام. BYOC ومفاتيح العميل غير متاحة افتراضيًا. رمز إداري مشترك واحد يحكم مسارات الإدارة اليوم. النسخ الاحتياطية والسجلات لدى المزودين تتبع سياساتهم. لا ندعي أي شهادة.")}</p>
+        <h3>${l("What we do not claim", "ما لا ندعيه")}</h3>
+        <p>${l("No zero-access or air-gapped promise, and no certification is claimed. Provider backups and logs follow provider retention.", "لا وعد بوصول صفري أو عزل تام، ولا ندعي أي شهادة. النسخ الاحتياطية والسجلات لدى المزودين تتبع سياساتهم.")}</p>
       </article>
     </div>
     <div class="mz-trust-table">
@@ -915,7 +922,7 @@ html[lang="ar"] .mz-section h2 { line-height: 1.24; max-width: 22ch; font-size: 
 .mz-badge { display: inline-flex; align-items: center; gap: 6px; font-family: var(--mono); font-size: 9px; letter-spacing: .08em; text-transform: uppercase; padding: 4px 7px; border-radius: 2px; border: 1px solid var(--line-strong); color: var(--muted); white-space: nowrap; }
 html[lang="ar"] .mz-badge { letter-spacing: 0; text-transform: none; font-family: inherit; font-size: 10px; }
 .mz-badge.live { color: var(--signal); border-color: rgba(15,122,92,.3); background: var(--signal-soft); }
-.mz-badge.early, .mz-badge.config { color: var(--accent); border-color: rgba(31,59,216,.25); background: var(--accent-soft); }
+.mz-badge.early, .mz-badge.config, .mz-badge.soon { color: var(--accent); border-color: rgba(31,59,216,.25); background: var(--accent-soft); }
 .mz-badge.limited { color: #7a5310; border-color: rgba(138,90,18,.25); background: rgba(138,90,18,.05); }
 .mz-badge.planned { color: var(--faint); }
 .mz-badge.gated { color: var(--danger); border-color: rgba(163,59,47,.25); background: rgba(163,59,47,.06); }

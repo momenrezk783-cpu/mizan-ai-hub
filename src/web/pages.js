@@ -232,7 +232,7 @@ function sideNav({ ar, suffix, commercial, active }) {
     ] },
     { label: ar ? "الحساب" : "Account", items: [
       [consoleHref, ar ? "لوحة التحكم" : "Console"],
-      ["/v1/account", "Account API"],
+      ["/v1/services", ar ? "خدمات الـ API" : "API services"],
     ] },
   ];
   // A page is active by exact match, or as the parent of a nested path.

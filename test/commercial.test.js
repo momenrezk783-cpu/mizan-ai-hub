@@ -163,8 +163,10 @@ test("early-access mode reports unavailable services and captures a bilingual le
   assert.equal(record.interest, "hub-early-access-voice");
   const page = await call("/account?lang=ar");
   assert.match(page.data, /lang="ar" dir="rtl"/);
-  const script = /<script>([\s\S]*)<\/script>/.exec(page.data)[1];
-  assert.doesNotThrow(() => new Function(script));
+  // Every inline script must parse on its own (the layout emits more than one).
+  const scripts = [...page.data.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => m[1]);
+  assert.ok(scripts.length);
+  for (const script of scripts) assert.doesNotThrow(() => new Function(script));
 });
 
 test("funding and a real adapter call gate routing, with no potentially billed fallback", async (t) => {
