@@ -65,7 +65,14 @@ export async function googleCallback({ request, env, url }) {
   let identity;
   try {
     identity = await exchangeAndVerify({ env, code, codeVerifier: login.google_verifier, nonce: login.nonce });
-  } catch { throw genericAuthFailure(); }
+  } catch (error) {
+    // Fixed reason codes only: never the code, the token, the secret or the email.
+    console.error("mizan-google-signin-failed", {
+      code: typeof error?.code === "string" ? error.code : "unknown",
+      reason: typeof error?.reason === "string" ? error.reason : "",
+    });
+    throw genericAuthFailure();
+  }
 
   const resolved = await resolveAccount(env, identity);
 
