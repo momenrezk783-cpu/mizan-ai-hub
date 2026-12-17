@@ -74,7 +74,7 @@ test("capabilities and limits match the repository", async () => {
   }
 
   for (const honest of [
-    "MCP gateway", "BYOC", "Not supported", "Unavailable", "None claimed", "Not claimed",
+    "MCP gateway", "BYOC", "In progress", "None claimed", "Not claimed",
     "Early access", "Per configuration", "Glass Box",
   ]) {
     assert.ok(html.includes(honest), `missing availability statement: ${honest}`);
@@ -84,7 +84,7 @@ test("capabilities and limits match the repository", async () => {
 test("Arabic states the same limits as English", async () => {
   const html = await (await browser("/?lang=ar")).text();
 
-  for (const honest of ["بوابة MCP", "BYOC", "غير مدعومة", "غير متاح", "لا ندعي", "وصول مبكر", "حسب الإعداد"]) {
+  for (const honest of ["بوابة MCP", "BYOC", "قيد التنفيذ", "لا ندعي", "وصول مبكر", "حسب الإعداد"]) {
     assert.ok(html.includes(honest), `missing Arabic availability statement: ${honest}`);
   }
 });

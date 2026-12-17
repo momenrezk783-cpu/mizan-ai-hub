@@ -186,6 +186,7 @@ loadHistory().catch(() => { by("history-status").textContent = t.error; });
 `;
 
   return layout({
+    active: "/website-intelligence",
     title: "Website Intelligence — Mizan AI Hub",
     description: ar
       ? "افحص موقعك العام لجاهزية وكلاء الذكاء الاصطناعي: الاكتشاف، البيانات المنظمة، MCP و A2A و WebMCP، مع أدلة قابلة للتتبع."

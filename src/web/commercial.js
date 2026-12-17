@@ -438,6 +438,6 @@ async function refresh() {
 if (by("status")) refresh().catch(() => msg(t.retry));
 `;
   body += `<div class="wrap"><p id="notice" role="status" aria-live="polite"></p><a href="${switchUrl}">${ar ? "English" : "العربية"}</a></div>`;
-  return layout({ title: "Mizan AI Hub", description: l("Managed AI API for Egypt", "واجهة ذكاء اصطناعي مُدارة لمصر"),
+  return layout({ active: page === "home" ? "/" : "/" + page, title: "Mizan AI Hub", description: l("Managed AI API for Egypt", "واجهة ذكاء اصطناعي مُدارة لمصر"),
     body, script, baseUrl, language: ar ? "ar" : "en", commercial: true });
 }

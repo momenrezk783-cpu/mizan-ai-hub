@@ -115,5 +115,5 @@ async function loadTools(){
 }
 loadTools().catch(e=>toolStatus.textContent=e.message);
 `;
-  return layout({title:"Mizan Marketplace",description:l("Skills for Mizan AI Hub","مهارات ميزان"),body,script,baseUrl,language:ar?"ar":"en",commercial:true});
+  return layout({active:"/marketplace",title:"Mizan Marketplace",description:l("Skills for Mizan AI Hub","مهارات ميزان"),body,script,baseUrl,language:ar?"ar":"en",commercial:true});
 }
