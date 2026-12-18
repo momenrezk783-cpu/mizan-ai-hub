@@ -43,7 +43,7 @@ export async function createTopup({ env, request, account, url }) {
     if (mode === "live" && ["creating","pending"].includes(current.state) && !(await preorderAllowed(env,account.id,amount,true))) throw fail(409,"offer_unavailable","The offer is no longer payable.");
     const response = existingCheckout(current, { amount, provider, mode });
     if (provider !== "xpay" || current.state !== "creating" || current.created_at < now() - 3600 ||
-       !(await topupOptions(env)).includes(provider)) return response;
+       !(await topupOptions(env, undefined, account.id)).includes(provider)) return response;
     const retry = await s(db, `UPDATE credit_topups SET checked_at = ?
       WHERE id = ? AND state = 'creating' AND checked_at < ? RETURNING *`, now(), current.id, now() - 20).first();
     if (!retry) return response;
