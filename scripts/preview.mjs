@@ -3,7 +3,9 @@ import { previewBackend, previewRuntime } from "./preview-runtime.mjs";
 const preview = await previewRuntime({ port: Number(process.env.MIZAN_PREVIEW_PORT || 8787) });
 const { runtime, origin, bindings } = preview;
 const admin = (path) => runtime.dispatchFetch(origin + path, {
-  method: "POST", headers: { authorization: "Bearer " + bindings.ADMIN_TOKEN },
+  method: "POST",
+  headers: { authorization: "Bearer " + bindings.ADMIN_TOKEN, "content-type": "application/json" },
+  body: "{}",
 });
 const warmed = await admin("/v1/admin/commercial/probe");
 if (!warmed.ok) {
