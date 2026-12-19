@@ -70,6 +70,8 @@ export async function googleCallback({ request, env, url }) {
     console.error("mizan-google-signin-failed", {
       code: typeof error?.code === "string" ? error.code : "unknown",
       reason: typeof error?.reason === "string" ? error.reason : "",
+      name: typeof error?.name === "string" ? error.name.slice(0, 40) : "",
+      status: Number.isInteger(error?.status) ? error.status : 0,
     });
     throw genericAuthFailure();
   }

@@ -83,8 +83,9 @@ async function exchangeCode({ clientId, clientSecret, redirectUri, code, codeVer
     redirect: "error",
     signal: AbortSignal.timeout(12000),
   });
-  if (!response.ok) throw Object.assign(new Error("Google rejected the authorization code."), { code: "google_exchange_failed" });
-  const body = await response.json();
+  if (!response.ok) throw Object.assign(new Error("Google rejected the authorization code."), { code: "google_exchange_failed", status: response.status });
+  let body;
+  try { body = await response.json(); } catch { throw Object.assign(new Error("Google returned an unreadable token response."), { code: "google_exchange_failed", reason: "unreadable" }); }
   if (typeof body?.id_token !== "string") throw Object.assign(new Error("Google returned no ID token."), { code: "google_exchange_failed" });
   return body.id_token;
 }
