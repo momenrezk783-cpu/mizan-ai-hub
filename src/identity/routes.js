@@ -72,6 +72,7 @@ export async function googleCallback({ request, env, url }) {
       reason: typeof error?.reason === "string" ? error.reason : "",
       name: typeof error?.name === "string" ? error.name.slice(0, 40) : "",
       status: Number.isInteger(error?.status) ? error.status : 0,
+      cause: typeof error?.cause?.message === "string" ? error.cause.message.slice(0, 120) : "",
     });
     throw genericAuthFailure();
   }

@@ -157,8 +157,19 @@ export async function verifyIdToken(idToken, { clientId, expectedNonce, fetcher 
  */
 export async function exchangeAndVerify({ env, code, codeVerifier, nonce, fetcher = fetch, jwksUrl = JWKS_URL, tokenFetcher }) {
   const config = googleConfig(env);
-  const idToken = await exchangeCode({ ...config, code, codeVerifier, fetcher: tokenFetcher ?? fetcher });
-  return verifyIdToken(idToken, { clientId: config.clientId, expectedNonce: nonce, fetcher, jwksUrl });
+  let idToken;
+  try {
+    idToken = await exchangeCode({ ...config, code, codeVerifier, fetcher: tokenFetcher ?? fetcher });
+  } catch (error) {
+    if (error && typeof error === "object" && typeof error.code !== "string") error.code = "google_exchange_unavailable";
+    throw error;
+  }
+  try {
+    return await verifyIdToken(idToken, { clientId: config.clientId, expectedNonce: nonce, fetcher, jwksUrl });
+  } catch (error) {
+    if (error && typeof error === "object" && typeof error.code !== "string") error.code = "google_verify_unavailable";
+    throw error;
+  }
 }
 
 /** Minimal JSON Web Key Set signing helper used only by tests. */
