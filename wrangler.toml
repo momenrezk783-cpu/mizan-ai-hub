@@ -8,6 +8,10 @@
 name = "mizan-ai-hub"
 main = "src/index.js"
 compatibility_date = "2025-01-01"
+# workerd only accepts fetch's redirect: "error" behind this flag before
+# compatibility date 2026-12-22; the code uses it to refuse redirects on
+# credential-bearing calls (Google token exchange, Zoho, Composio, catalog).
+compatibility_flags = ["fetch_redirect_error"]
 workers_dev = true
 
 [observability]
