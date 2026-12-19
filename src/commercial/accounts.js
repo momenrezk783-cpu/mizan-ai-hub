@@ -1,5 +1,5 @@
 import { fail, json, requireEmail, requireString, optionalString, slugify } from "../lib/http.js";
-import { bodyJson, commercialOrigin, fixture, hash, id, now, rate, s } from "./shared.js";
+import { bodyJson, commercialOrigin, fixture, hash, id, now, rate, s, sessionHashCandidates } from "./shared.js";
 import { authenticate } from "../lib/auth.js";
 import { sendMail, zohoReady } from "./zoho.js";
 
@@ -22,11 +22,12 @@ function sessionToken(request) {
 export async function accountSession(request, env) {
   const token = sessionToken(request);
   if (!token) throw fail(401, "sign_in_required", "Sign in to your verified account.");
+  const [peppered, plain] = await sessionHashCandidates(env.API_KEY_PEPPER, token);
   const row = await s(env.DB, `SELECT t.id, t.name, a.email, a.locale, ma.id AS account_id
     FROM customer_sessions c JOIN commercial_accounts a ON a.tenant_id = c.tenant_id
     JOIN tenants t ON t.id = a.tenant_id
     LEFT JOIN mizan_accounts ma ON ma.primary_email = a.email
-    WHERE c.hash = ? AND c.expires_at > ? AND t.status = 'active'`, await hash(token), now()).first();
+    WHERE c.hash IN (?, ?) AND c.expires_at > ? AND t.status = 'active'`, peppered, plain, now()).first();
   if (!row) throw fail(401, "sign_in_required", "Sign in to your verified account.");
   // Authentication succeeded; resolve the account's role in this tenant server-side. Role is
   // null for legacy email-only accounts with no membership row - never assumed to be privileged.
@@ -89,7 +90,7 @@ export async function verifyLogin({ request, env }) {
   const sessionHash = await hash(session);
   const timestamp = now();
   const currentToken = sessionToken(request);
-  const previousHash = currentToken ? await hash(currentToken) : "";
+  const previousHashes = currentToken ? await sessionHashCandidates(env.API_KEY_PEPPER, currentToken) : ["", ""];
   const row = await s(db, "SELECT name FROM login_challenges WHERE hash = ? AND used_by IS NULL AND expires_at > ?",
     challenge, timestamp).first();
   if (!row) throw fail(400, "invalid_verification", "This link is invalid or expired. Request another.");
@@ -115,8 +116,8 @@ export async function verifyLogin({ request, env }) {
     s(db, `INSERT INTO customer_sessions SELECT ?, t.id, ? FROM tenants t
       WHERE t.id IN (${verifiedTenant}) AND t.status = 'active'`,
     sessionHash, timestamp + SESSION_SECONDS, challenge, sessionHash),
-    s(db, `DELETE FROM customer_sessions WHERE hash = ?
-      AND EXISTS (SELECT 1 FROM customer_sessions WHERE hash = ?)`, previousHash, sessionHash),
+    s(db, `DELETE FROM customer_sessions WHERE hash IN (?, ?)
+      AND EXISTS (SELECT 1 FROM customer_sessions WHERE hash = ?)`, previousHashes[0], previousHashes[1], sessionHash),
     s(db, `INSERT OR IGNORE INTO commercial_jobs (id, tenant_id, kind, payload)
       SELECT 'contact:' || tenant_id, tenant_id, 'contact', '' FROM (${verifiedTenant})`, challenge, sessionHash),
   ]);
@@ -127,6 +128,9 @@ export async function verifyLogin({ request, env }) {
 export async function logout({ request, env }) {
   sameOrigin(request);
   const token = sessionToken(request);
-  if (token) await s(env.DB, "DELETE FROM customer_sessions WHERE hash = ?", await hash(token)).run();
+  if (token) {
+    const [peppered, plain] = await sessionHashCandidates(env.API_KEY_PEPPER, token);
+    await s(env.DB, "DELETE FROM customer_sessions WHERE hash IN (?, ?)", peppered, plain).run();
+  }
   return json({ signed_out: true }, { headers: { "set-cookie": cookie("", 0) } });
 }

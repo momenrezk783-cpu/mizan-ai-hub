@@ -13,7 +13,7 @@
 //   - Authorization codes are hashed, bound to one client + redirect, single-use and short-lived.
 
 import { fail } from "../lib/http.js";
-import { hex, mac } from "../commercial/shared.js";
+import { hex, mac, sessionHashCandidates } from "../commercial/shared.js";
 
 const LOGIN_STATE_SECONDS = 10 * 60;
 const CODE_SECONDS = 60;
@@ -243,7 +243,7 @@ export async function establishSession(env, request, tenantId) {
   const statements = [
     s(db, "INSERT INTO customer_sessions (hash, tenant_id, expires_at) VALUES (?, ?, ?)", sessionHash, tenantId, now() + SESSION_SECONDS),
   ];
-  if (previous) statements.unshift(s(db, "DELETE FROM customer_sessions WHERE hash = ?", await tokenHash(env, previous)));
+  if (previous) statements.unshift(s(db, "DELETE FROM customer_sessions WHERE hash IN (?, ?)", ...await sessionHashCandidates(env.API_KEY_PEPPER, previous)));
   await db.batch(statements);
   return { session, sessionHash, cookie: sessionCookie(session, SESSION_SECONDS) };
 }
@@ -252,13 +252,14 @@ export async function establishSession(env, request, tenantId) {
 export async function centralSession(request, env) {
   const token = readSessionToken(request);
   if (!token) throw fail(401, "sign_in_required", "Sign in to your verified account.");
+  const [peppered, plain] = await sessionHashCandidates(env.API_KEY_PEPPER, token);
   const row = await s(env.DB, `SELECT c.tenant_id, c.expires_at, t.name AS tenant_name, t.status AS tenant_status,
       ma.id AS account_id, ma.primary_email, ma.status AS account_status
     FROM customer_sessions c
     JOIN tenants t ON t.id = c.tenant_id
     LEFT JOIN commercial_accounts ca ON ca.tenant_id = c.tenant_id
     LEFT JOIN mizan_accounts ma ON ma.primary_email = ca.email
-    WHERE c.hash = ? AND c.expires_at > ?`, await tokenHash(env, token), now()).first();
+    WHERE c.hash IN (?, ?) AND c.expires_at > ?`, peppered, plain, now()).first();
   if (!row || row.tenant_status !== "active" || (row.account_status && row.account_status !== "active")) {
     throw fail(401, "sign_in_required", "Sign in to your verified account.");
   }

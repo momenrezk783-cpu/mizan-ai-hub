@@ -25,6 +25,13 @@ export function hex(buffer) {
 export async function hash(value) {
   return hex(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value)));
 }
+/** customer_sessions has two writers: central sign-in stores sha256(pepper|token),
+ * the dashboard login stores sha256(token). Readers and deletes must accept both. */
+export async function sessionHashCandidates(pepper, value) {
+  const plain = await hash(value);
+  if (!pepper) return [plain, plain];
+  return [hex(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(pepper + "|" + value))), plain];
+}
 export async function mac(secret, value, algorithm = "SHA-256") {
   const encoder = new TextEncoder();
   const key = await crypto.subtle.importKey(
