@@ -22,6 +22,12 @@ import {
   optionalString,
   slugify,
 } from "./lib/http.js";
+import {
+  buildNettingStatement,
+  signStatement,
+  getStatement,
+  listStatements,
+} from "./agents/settlement.js";
 import { landingPage, docsPage, consolePage, visibilityPage } from "./web/pages.js";
 import { websiteIntelligencePage } from "./web/website-intelligence.js";
 import { sovereigntyPage } from "./web/sovereignty.js";
@@ -455,6 +461,40 @@ async function handleAdminOverview({ env }) {
   });
 }
 
+/* ------------------------------------------------------------------ agent settlement */
+
+async function handleBuildStatement({ request, env }) {
+  const body = await readJson(request);
+  const statement = await buildNettingStatement(env.DB, {
+    agentA: body.agent_a,
+    agentB: body.agent_b,
+    periodStart: body.period_start,
+    periodEnd: body.period_end,
+  });
+  return json({ statement }, { status: 201 });
+}
+
+async function handleSignStatement({ request, env, params }) {
+  const body = await readJson(request);
+  const statement = await signStatement(env.DB, params.id, {
+    signer: body.signer,
+    signature: body.signature,
+  });
+  return json({ statement });
+}
+
+async function handleGetStatement({ env, params }) {
+  return json({ statement: await getStatement(env.DB, params.id) });
+}
+
+async function handleListStatements({ env, url }) {
+  const agent = url.searchParams.get("agent");
+  if (!agent) {
+    throw fail(400, "invalid_field", 'The "agent" query parameter is required.');
+  }
+  return json({ statements: await listStatements(env.DB, { agent }) });
+}
+
 /* ------------------------------------------------------------------------------ router */
 
 const ROUTES = [
@@ -472,6 +512,10 @@ const ROUTES = [
   { method: "GET", pattern: ["v1", "pricing"], handler: handlePricing },
   { method: "POST", pattern: ["v1", "tenants"], handler: handleCreateTenant },
   { method: "POST", pattern: ["v1", "leads"], handler: handleCreateLead },
+  { method: "POST", pattern: ["v1", "settlement", "statements"], handler: handleBuildStatement },
+  { method: "GET", pattern: ["v1", "settlement", "statements"], handler: handleListStatements },
+  { method: "GET", pattern: ["v1", "settlement", "statements", ":id"], handler: handleGetStatement },
+  { method: "POST", pattern: ["v1", "settlement", "statements", ":id", "sign"], handler: handleSignStatement },
   { method: "GET", pattern: ["v1", "keys"], handler: handleListKeys, auth: true },
   { method: "POST", pattern: ["v1", "keys"], handler: handleCreateKey, auth: true },
   { method: "DELETE", pattern: ["v1", "keys", ":id"], handler: handleRevokeKey, auth: true },
