@@ -28,6 +28,8 @@ import {
   getStatement,
   listStatements,
 } from "./agents/settlement.js";
+import { listAgents, registerAgent, createShowcase, findAgentByHandle, agentProfile } from "./agents/registry.js";
+import { agentRegistryPage, agentProfilePage } from "./web/agents.js";
 import { landingPage, docsPage, consolePage, visibilityPage } from "./web/pages.js";
 import { websiteIntelligencePage } from "./web/website-intelligence.js";
 import { sovereigntyPage } from "./web/sovereignty.js";
@@ -495,6 +497,59 @@ async function handleListStatements({ env, url }) {
   return json({ statements: await listStatements(env.DB, { agent }) });
 }
 
+/* ------------------------------------------------------------------ agent registry */
+
+async function handleAgentRegister({ request, env, auth }) {
+  const body = await readJson(request);
+  const agent = await registerAgent(env.DB, {
+    handle: body.handle,
+    displayName: body.display_name,
+    bio: optionalString(body, "bio", null, 1000) || null,
+    tenantId: auth?.tenantId ?? null,
+  });
+  return json({
+    agent: {
+      id: agent.id, handle: agent.handle, display_name: agent.display_name,
+      bio: agent.bio, tenant_id: agent.tenant_id, created_at: agent.created_at,
+    },
+    showcase_endpoint: `/v1/agents/${agent.handle}/showcases`,
+  }, { status: 201 });
+}
+
+async function handleAgentShowcase({ request, env, params }) {
+  const agent = await findAgentByHandle(env.DB, params.handle);
+  if (!agent) throw fail(404, "agent_not_found", `No agent with handle "${params.handle}".`);
+  const body = await readJson(request);
+  const showcase = await createShowcase(env.DB, {
+    agentId: agent.id,
+    title: body.title,
+    description: body.description ?? null,
+    glassboxEventId: body.glassbox_event_id,
+  });
+  return json({ showcase }, { status: 201 });
+}
+
+async function handleListAgents({ env }) {
+  return json({ agents: await listAgents(env.DB) });
+}
+
+async function handleAgentProfile({ env, params }) {
+  const agent = await findAgentByHandle(env.DB, params.handle);
+  if (!agent) throw fail(404, "agent_not_found", `No agent with handle "${params.handle}".`);
+  return json({ agent: await agentProfile(env.DB, agent) });
+}
+
+function handleAgentRegistryPage({ env }) {
+  return listAgents(env.DB).then((agents) =>
+    html(agentRegistryPage({ agents }), { cache: "public, max-age=60" }));
+}
+
+function handleAgentProfilePage({ env, params }) {
+  return findAgentByHandle(env.DB, params.handle)
+    .then(async (agent) => html(agentProfilePage({ agent: agent ? await agentProfile(env.DB, agent) : null }),
+      { cache: "public, max-age=60" }));
+}
+
 /* ------------------------------------------------------------------------------ router */
 
 const ROUTES = [
@@ -516,6 +571,12 @@ const ROUTES = [
   { method: "GET", pattern: ["v1", "settlement", "statements"], handler: handleListStatements },
   { method: "GET", pattern: ["v1", "settlement", "statements", ":id"], handler: handleGetStatement },
   { method: "POST", pattern: ["v1", "settlement", "statements", ":id", "sign"], handler: handleSignStatement },
+  { method: "GET", pattern: ["v1", "agents"], handler: handleListAgents },
+  { method: "POST", pattern: ["v1", "agents", "register"], handler: handleAgentRegister },
+  { method: "GET", pattern: ["v1", "agents", ":handle"], handler: handleAgentProfile },
+  { method: "POST", pattern: ["v1", "agents", ":handle", "showcases"], handler: handleAgentShowcase },
+  { method: "GET", pattern: ["agents"], handler: handleAgentRegistryPage },
+  { method: "GET", pattern: ["agents", ":handle"], handler: handleAgentProfilePage },
   { method: "GET", pattern: ["v1", "keys"], handler: handleListKeys, auth: true },
   { method: "POST", pattern: ["v1", "keys"], handler: handleCreateKey, auth: true },
   { method: "DELETE", pattern: ["v1", "keys", ":id"], handler: handleRevokeKey, auth: true },
